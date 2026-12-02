@@ -51,3 +51,9 @@ the bundled docs in `node_modules/next/dist/docs/` before relying on older
 APIs or conventions.
 
 Lint rules (import order, base-path guard) are documented in `eslint.config.mjs`; most issues auto-fix with `npm run lint`.
+
+### Checks
+
+Before committing, run `npm run format:check`, `npm run lint:check`,
+`npm run typecheck` and `npm run build`. CI (`.github/workflows/ci.yml`) runs
+the same checks on every push to `main` and every pull request.
