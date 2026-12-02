@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bilingual Doc Agent — Web
 
-## Getting Started
+A regulator holds thousands of Arabic and English PDFs and spreadsheets
+(regulations, annual reports, circulars), and staff lose hours hunting for
+answers in them. This agent lets them ask in Arabic or English and answers in
+the same language, with citations to the exact document and page. It runs on
+the customer's own infrastructure, including fully offline with a local model,
+because the data can't leave the country.
 
-First, run the development server:
+This repository is the Next.js chat UI (Arabic/English, RTL, clickable
+citations that open the PDF at the cited page). The FastAPI service, LangGraph
+agent, ingestion and evals live in the `bilingual-doc-agent-api` repository.
+
+> Demo video / GIF: _coming in week 6_
+
+## Getting started
+
+Prerequisites: Node.js 20+ and npm. The API should be running locally (see the
+API repository; it serves on http://127.0.0.1:8000).
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. Pages live in `src/app/` and reload on save.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command                | What it does                                              |
+| ---------------------- | --------------------------------------------------------- |
+| `npm run dev`          | Start the dev server (Turbopack) on http://localhost:3000 |
+| `npm run build`        | Production build                                          |
+| `npm run start`        | Serve the production build (run `npm run build` first)    |
+| `npm run lint`         | Run ESLint and auto-fix issues, including import order    |
+| `npm run lint:check`   | Run ESLint without fixing (for CI)                        |
+| `npm run format`       | Format all files with Prettier                            |
+| `npm run format:check` | Check formatting without writing (for CI)                 |
+| `npm run typecheck`    | Type check with `tsc --noEmit`                            |
 
-## Learn More
+## Development
 
-To learn more about Next.js, take a look at the following resources:
+### Tooling
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- [Next.js](https://nextjs.org) 16 (App Router, Turbopack, `cacheComponents`)
+- [Tailwind CSS](https://tailwindcss.com) 4 and [shadcn/ui](https://ui.shadcn.com)
+- TypeScript, ESLint 9 (flat config in `eslint.config.mjs`)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+This Next.js version has breaking changes compared with older releases. Check
+the bundled docs in `node_modules/next/dist/docs/` before relying on older
+APIs or conventions.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Lint rules (import order, base-path guard) are documented in `eslint.config.mjs`; most issues auto-fix with `npm run lint`.

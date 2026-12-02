@@ -1,0 +1,27 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+/package-lock.json
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+/next-env.d.ts
+# generated
+/dist
+/src/api/generated
+/src/routeTree.gen.ts
+
+# test output
+/playwright-report
+/test-results
