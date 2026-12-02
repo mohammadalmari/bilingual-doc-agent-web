@@ -36,7 +36,7 @@ Open http://localhost:3000. Pages live in `src/app/` and reload on save.
 | `npm run lint:check`   | Run ESLint without fixing (for CI)                        |
 | `npm run format`       | Format all files with Prettier                            |
 | `npm run format:check` | Check formatting without writing (for CI)                 |
-| `npm run typecheck`    | Type check with `tsc --noEmit`                            |
+| `npm run typecheck`    | Generate route types, then type check with `tsc --noEmit` |
 
 ## Development
 
