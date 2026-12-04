@@ -1,11 +1,11 @@
 # Bilingual Doc Agent — Web
 
-A regulator holds thousands of Arabic and English PDFs and spreadsheets
-(regulations, annual reports, circulars), and staff lose hours hunting for
-answers in them. This agent lets them ask in Arabic or English and answers in
-the same language, with citations to the exact document and page. It runs on
-the customer's own infrastructure, including fully offline with a local model,
-because the data can't leave the country.
+A public portfolio demo: an agent that answers questions over 50–200 public
+government-style documents in Arabic and English (regulations, annual reports,
+circulars; PDFs and spreadsheets). A person asks in Arabic or English and gets
+an answer in the same language, with citations to the exact document and page.
+It runs with a hosted model or fully offline with a local model, chosen by
+configuration.
 
 This repository is the Next.js chat UI (Arabic/English, RTL, clickable
 citations that open the PDF at the cited page). The FastAPI service, LangGraph
