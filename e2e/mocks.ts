@@ -127,6 +127,7 @@ export const questions = {
   cutOff: "What if the stream stops?",
   longTitle: "What if the document's title is long?",
   override: "What if the answer overrides its direction?",
+  mixed: "ما نسبة التسرب في Northern Plant؟",
   unavailable: "What if the API is down?",
 } as const;
 
@@ -141,6 +142,10 @@ export const sentences = {
   withdrawn: "Leakage will reach zero by 2030.",
   arabicLeakage: "انخفض تسرب المياه إلى 18 بالمئة في عام 2023.",
   partial: "Leakage fell to",
+  // Arabic, with an English name and a number after it: unisolated, the
+  // number is drawn on the name's far side.
+  mixedLeakage: "بلغ التسرب في Northern Plant 18 بالمئة عام 2023.",
+  mixedNetwork: "وامتدت الشبكة 120 كيلومتراً.",
 } as const;
 
 const recordings: Record<string, Recording> = {
@@ -217,6 +222,13 @@ const recordings: Record<string, Recording> = {
     events: answer([
       { text: `Leakage fell.${OVERRIDE}`, cites: [citation("P1", 4)] },
       { text: ".werg tI", cites: [citation("P2", 7)] },
+    ]),
+  },
+  [questions.mixed]: {
+    kind: "stream",
+    events: answer([
+      { text: sentences.mixedLeakage, cites: [citation("P1", 4)] },
+      { text: sentences.mixedNetwork, cites: [citation("P2", 7)] },
     ]),
   },
   [questions.unavailable]: { kind: "unavailable" },

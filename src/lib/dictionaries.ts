@@ -11,6 +11,9 @@ import type { InterfaceLanguage } from "@/lib/interface-language";
  */
 export type Dictionary = {
   metadata: { title: string; description: string };
+  // `name` is the language's own name for itself: the switch on the other
+  // language's page shows it.
+  language: { name: string; switchLabel: string };
   chat: {
     heading: string;
     introduction: string;
@@ -36,6 +39,7 @@ const dictionaries = {
       description:
         "Answers about public documents in Arabic and English, each cited to its document and page.",
     },
+    language: { name: "English", switchLabel: "Interface language" },
     chat: {
       heading: "Ask the documents",
       introduction:
@@ -64,6 +68,7 @@ const dictionaries = {
       description:
         "إجابات عن المستندات العامة بالعربية والإنجليزية، مع ذكر المستند والصفحة لكل إجابة.",
     },
+    language: { name: "العربية", switchLabel: "لغة الواجهة" },
     chat: {
       heading: "اسأل عن المستندات",
       introduction:
