@@ -17,6 +17,9 @@ import { setTimeout as wait } from "node:timers/promises";
 import { recordingFor } from "./mocks.ts";
 
 const PORT = Number(process.env.PORT ?? 8099);
+// The service credential the app must send, as the real API will require
+// (ticket 29).
+const SERVICE_TOKEN = process.env.API_SERVICE_TOKEN;
 
 // Between events, so the page is seen mid-stream; and before the last one
 // of a stream a test wants to look at before it ends.
@@ -43,6 +46,13 @@ const server = createServer(async (request, response) => {
       404,
       `nothing is served at ${request.method} ${request.url}`
     );
+    return;
+  }
+  if (
+    SERVICE_TOKEN === undefined ||
+    request.headers.authorization !== `Bearer ${SERVICE_TOKEN}`
+  ) {
+    refuse(response, 401, "the service credential is missing or wrong");
     return;
   }
   // The app sends the API the question and nothing of the visitor's. A

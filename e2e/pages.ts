@@ -28,6 +28,14 @@ export const interfaceText = {
     errorTitle: "This question could not be answered",
     failed:
       "The answer could not be loaded. Check your connection and try again.",
+    signInHeading: "Sign in",
+    signInIntroduction:
+      "This is a demo. Sign in with the username and password you were given.",
+    username: "Username",
+    password: "Password",
+    signIn: "Sign in",
+    wrongCredential: "The username or password is wrong.",
+    signOut: "Sign out",
   },
   ar: {
     direction: "rtl",
@@ -40,6 +48,14 @@ export const interfaceText = {
     page: (page: number) => `التقرير السنوي 2023 · صفحة ${page}`,
     errorTitle: "تعذّرت الإجابة عن هذا السؤال",
     failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",
+    signInHeading: "تسجيل الدخول",
+    signInIntroduction:
+      "هذا عرض تجريبي. سجّل الدخول باسم المستخدم وكلمة المرور اللذين أُعطيتهما.",
+    username: "اسم المستخدم",
+    password: "كلمة المرور",
+    signIn: "تسجيل الدخول",
+    wrongCredential: "اسم المستخدم أو كلمة المرور غير صحيحة.",
+    signOut: "تسجيل الخروج",
   },
 } as const;
 
@@ -48,6 +64,19 @@ export async function ask(page: Page, language: Language, question: string) {
   const box = page.getByLabel(interfaceText[language].questionLabel);
   await box.fill(question);
   await box.press("Enter");
+}
+
+/** Fills in the sign-in page's two fields and sends them. */
+export async function signIn(
+  page: Page,
+  language: Language,
+  username: string,
+  password: string
+) {
+  const text = interfaceText[language];
+  await page.getByLabel(text.username).fill(username);
+  await page.getByLabel(text.password).fill(password);
+  await page.getByRole("button", { name: text.signIn }).click();
 }
 
 /** The conversation: where questions and answers are shown. */
@@ -60,6 +89,7 @@ type PageUnderTest = {
   path: (language: Language) => string;
   // The text the page shows once it has loaded.
   loaded: (language: Language) => string;
+  // Run with the session the tests sign in with, or with none.
   needsSignIn: boolean;
   // What the page can look like, each reached from a fresh load. The
   // checks go through every one.
@@ -74,7 +104,7 @@ export const pages: PageUnderTest[] = [
     name: "chat",
     path: (language) => `/${language}`,
     loaded: (language) => interfaceText[language].heading,
-    needsSignIn: false,
+    needsSignIn: true,
     states: [
       { name: "before a question", reach: async () => {} },
       {
@@ -118,6 +148,24 @@ export const pages: PageUnderTest[] = [
         reach: async (page, language) => {
           await ask(page, language, questions.unavailable);
           await expect(conversation(page).getByRole("alert")).toBeVisible();
+        },
+      },
+    ],
+  },
+  {
+    name: "sign-in",
+    path: (language) => `/${language}/sign-in`,
+    loaded: (language) => interfaceText[language].signInIntroduction,
+    needsSignIn: false,
+    states: [
+      { name: "before signing in", reach: async () => {} },
+      {
+        name: "a wrong credential",
+        reach: async (page, language) => {
+          await signIn(page, language, "someone", "a guess");
+          await expect(
+            page.getByText(interfaceText[language].wrongCredential)
+          ).toBeVisible();
         },
       },
     ],

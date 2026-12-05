@@ -1,5 +1,9 @@
+import { cookies } from "next/headers";
+
 import { questionsAddress } from "@/lib/api";
+import { serviceToken } from "@/lib/demo-login-settings";
 import { parseQuestion } from "@/lib/question";
+import { isSignedIn, SESSION_COOKIE } from "@/lib/session";
 
 // A question is at most 2000 characters. Written as JSON escapes, the
 // longest one is under 32 KiB; anything larger is not a question.
@@ -43,10 +47,17 @@ async function readBody(
  * Forwards a question to the API and streams its answer back as it comes:
  * the server-sent events of the stream contract, untouched.
  *
- * The browser's request is not passed on. The API is sent the question and
- * nothing else: no cookie, no header of the visitor's.
+ * Only for a signed-in session. The browser's request is not passed on.
+ * The API is sent the question and the service credential, and nothing
+ * else: no cookie, no header of the visitor's.
  */
 export async function POST(request: Request): Promise<Response> {
+  // Checked here, not only before the page: this is where the API is
+  // reached, and anyone can send a request here without the page.
+  if (!(await isSignedIn((await cookies()).get(SESSION_COOKIE)?.value))) {
+    return refuse(401, "Sign in first.");
+  }
+
   // Also what stops another site's form from posting here: a form cannot
   // send JSON, and a script that tries is stopped by the browser's
   // cross-origin check before the request is made.
@@ -76,6 +87,12 @@ export async function POST(request: Request): Promise<Response> {
     return refuse(503, "The API is not available.");
   }
 
+  const token = serviceToken();
+  if (token === null) {
+    console.error("API_SERVICE_TOKEN is not set.");
+    return refuse(503, "The API is not available.");
+  }
+
   let upstream: Response;
   try {
     upstream = await fetch(address, {
@@ -83,6 +100,8 @@ export async function POST(request: Request): Promise<Response> {
       headers: {
         "Content-Type": "application/json",
         Accept: "text/event-stream",
+        // How the API knows the request came through this app (ticket 29).
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ question }),
       cache: "no-store",

@@ -24,6 +24,10 @@ repository.
   both. The interface language sets the page's direction; text from a
   document or the model takes its direction from itself. Use logical
   properties (`ms-`, `pe-`, `text-start`), never left or right.
+- **Every page needs the demo login** except the sign-in page:
+  [src/proxy.ts](src/proxy.ts) sends a visitor without a session there. A
+  new Route Handler checks the session itself, as
+  [src/app/api/questions/route.ts](src/app/api/questions/route.ts) does.
 - **What the model and the documents say is untrusted.** Render it as text,
   or through one sanitising Markdown component. Never
   `dangerouslySetInnerHTML`.

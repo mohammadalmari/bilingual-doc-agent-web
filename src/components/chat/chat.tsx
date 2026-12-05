@@ -2,6 +2,8 @@
 
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 
+import { useRouter } from "next/navigation";
+
 import { type Answer, applyEvent, endStream, noAnswerYet } from "@/lib/answer";
 import type { Dictionary } from "@/lib/dictionaries";
 import { directionOf, type InterfaceLanguage } from "@/lib/interface-language";
@@ -53,6 +55,7 @@ export function Chat({
   const request = useRef<AbortController | null>(null);
   const questionBox = useRef<HTMLTextAreaElement | null>(null);
   const questionId = useId();
+  const router = useRouter();
 
   // Leaving the page ends the request, and with it the API's work.
   useEffect(() => () => request.current?.abort(), []);
@@ -80,6 +83,11 @@ export function Chat({
         body: JSON.stringify({ question }),
         signal: controller.signal,
       });
+      if (response.status === 401) {
+        // The session ended while the page was open: sign in again.
+        router.push(`/${language}/sign-in`);
+        return;
+      }
       if (response.ok && response.body !== null) {
         for await (const sent of readServerSentEvents(response.body)) {
           const event = parseAnswerEvent(sent.event, sent.data);

@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 
 import { questions } from "./mocks.ts";
 import { ask, conversation, interfaceText } from "./pages.ts";
+import { serviceToken } from "./settings.ts";
 
 test("a question is answered with the API's events, as a stream", async ({
   request,
@@ -101,4 +102,25 @@ test("an address in a language the interface does not have is not found", async 
   const response = await request.get("/fr");
 
   expect(response.status()).toBe(404);
+});
+
+test("the service credential is never sent to the browser", async ({
+  page,
+}) => {
+  const bodies: Promise<string>[] = [];
+  page.on("response", (response) => {
+    bodies.push(response.text().catch(() => ""));
+  });
+
+  await page.goto("/en");
+  await ask(page, "en", questions.arabic);
+  await expect(
+    conversation(page).getByText(interfaceText.en.page(4))
+  ).toBeVisible();
+
+  // The page, its scripts and the streamed answer: everything this
+  // browser was sent.
+  const sent = await Promise.all(bodies);
+  expect(sent.length).toBeGreaterThan(3);
+  expect(sent.filter((body) => body.includes(serviceToken))).toEqual([]);
 });
