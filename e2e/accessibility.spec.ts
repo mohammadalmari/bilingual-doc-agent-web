@@ -1,0 +1,33 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+import { languages, pages } from "./pages.ts";
+
+// WCAG 2.2 at level AA, and the levels and versions it includes.
+const WCAG_2_2_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+for (const each of pages) {
+  for (const language of languages) {
+    for (const state of each.states) {
+      test(`${each.name} in ${language}, ${state.name}: no accessibility violations`, async ({
+        page,
+      }) => {
+        await page.goto(each.path(language));
+        await expect(page.getByText(each.loaded(language))).toBeVisible();
+        await state.reach(page, language);
+
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(WCAG_2_2_AA)
+          .analyze();
+
+        // The rule and the elements, so a failure says what to fix.
+        expect(
+          violations.map((violation) => ({
+            rule: violation.id,
+            elements: violation.nodes.map((node) => node.html),
+          }))
+        ).toEqual([]);
+      });
+    }
+  }
+}

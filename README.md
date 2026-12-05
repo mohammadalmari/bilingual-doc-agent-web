@@ -15,28 +15,126 @@ agent, ingestion and evals live in the `bilingual-doc-agent-api` repository.
 
 ## Getting started
 
-Prerequisites: Node.js 20+ and npm. The API should be running locally (see the
-API repository; it serves on http://127.0.0.1:8000).
+Prerequisites: Node.js 22.18 or later (CI uses 24) and npm. The API should be
+running locally (see the API repository; it serves on http://127.0.0.1:8000).
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
 Open http://localhost:3000. Pages live in `src/app/` and reload on save.
 
+The app's server forwards questions to the address in `API_URL`; without it
+every question fails. `.env.example` has it set for an API on this machine.
+
 ## Commands
 
-| Command                | What it does                                              |
-| ---------------------- | --------------------------------------------------------- |
-| `npm run dev`          | Start the dev server (Turbopack) on http://localhost:3000 |
-| `npm run build`        | Production build                                          |
-| `npm run start`        | Serve the production build (run `npm run build` first)    |
-| `npm run lint`         | Run ESLint and auto-fix issues, including import order    |
-| `npm run lint:check`   | Run ESLint without fixing (for CI)                        |
-| `npm run format`       | Format all files with Prettier                            |
-| `npm run format:check` | Check formatting without writing (for CI)                 |
-| `npm run typecheck`    | Generate route types, then type check with `tsc --noEmit` |
+| Command                | What it does                                                |
+| ---------------------- | ----------------------------------------------------------- |
+| `npm run dev`          | Start the dev server (Turbopack) on http://localhost:3000   |
+| `npm run build`        | Production build                                            |
+| `npm run start`        | Serve the production build (run `npm run build` first)      |
+| `npm run lint`         | Run ESLint and auto-fix issues, including import order      |
+| `npm run lint:check`   | Run ESLint without fixing (for CI)                          |
+| `npm run format`       | Format all files with Prettier                              |
+| `npm run format:check` | Check formatting without writing (for CI)                   |
+| `npm run typecheck`    | Generate route types, then type check with `tsc --noEmit`   |
+| `npm run test`         | Unit and component tests (Vitest), once                     |
+| `npm run test:watch`   | The same, re-run on save                                    |
+| `npm run test:e2e`     | Browser tests (Playwright) against a fresh production build |
+
+The browser tests need a browser once: `npx playwright install chromium`.
+
+## Layout
+
+```text
+src/
+  app/
+    [lang]/          the pages, under their interface language (/en, /ar)
+    api/questions/   the endpoint the browser asks; it forwards to the API
+  components/
+    chat/            the chat: the question box, an answer, a citation chip
+    ui/              shadcn/ui components, added by its CLI
+  lib/               the stream contract and its parsing, the interface texts,
+                     the API's address
+  test/              setup for the unit tests
+e2e/                 the browser tests, and the stand-in for the API
+```
+
+## The stream
+
+A person types a question; the page posts it to this app's own
+`/api/questions`, which forwards it to the API and passes the API's answer
+back as it arrives. The answer is a stream of events; the page shows each one
+as it comes, then replaces all of it with the complete answer.
+
+- **The browser talks only to this app** (ADR 5). `src/app/api/questions/route.ts`
+  is the only code that calls the API, and `src/lib/api.ts`, which reads
+  `API_URL`, cannot be imported by a client component: it is marked
+  `server-only`, so doing so fails the build. Rejected: calling the API from
+  the browser, which would put its address in the page and need it open to
+  every origin.
+- **The API is sent the question and nothing else.** No header or cookie of
+  the visitor's is passed on, and the request cannot be redirected to another
+  address. The body must be JSON and a question of 1 to 2000 characters, the
+  API's own limit (`src/lib/question.ts`), checked before anything is
+  forwarded.
+- **The events are the API's stream contract**, defined in the API repo
+  (`app/answering/events.py`, and "The stream contract" in its
+  `docs/features/answering.md`). `src/lib/stream-contract.ts` mirrors it and
+  checks every event before it is used; one that is not the contract's shape
+  is skipped.
+- **Events are read from `fetch`, not `EventSource`** (`src/lib/server-sent-events.ts`):
+  `EventSource` can only send a GET, and a question is a POST.
+- **A `final` event replaces everything streamed** (`src/lib/answer.ts`). A
+  sentence whose citations did not hold is streamed and then left out of
+  `final` (ADR 2), so only the final answer is one a person can rely on.
+- **An `error` event replaces it too.** Its message is shown as sent, in the
+  language the API wrote it in. Text streamed before an error is not an
+  answer and is removed.
+- **A stream that ends without `final` or `error` is a failure**, said in the
+  interface language: the API being down, the connection breaking, the app's
+  own 3-minute limit on a stream.
+- **A citation chip shows the document's title and the page**
+  (`src/components/chat/citation-chip.tsx`): the title in the interface
+  language when the document has one, and the physical page the locator
+  identifies. While streaming, a chip appears where its `citation` event
+  arrived; in the final answer, after the sentence it belongs to.
+- **Everything from the API is rendered as text.** Nothing from a document or
+  the model is turned into markup.
+
+Limits: a chip cannot be clicked yet and does not show the page label; a
+refusal is not told apart from an error; one question is independent of the
+last, and the conversation is gone on reload.
+
+## Language and direction
+
+Every page is under its interface language, `/en` or `/ar`, which sets the
+page's language and direction (`src/app/[lang]/layout.tsx`). `/` opens `/en`:
+there is no way to choose a language on the page yet.
+
+- **Every interface text is in `src/lib/dictionaries.ts`, in both languages.**
+  A text missing from one is a type error. A page reads its dictionary on the
+  server and passes it down, so the browser is sent one language.
+- **A question and an answer take their direction from their own text**
+  (`dir="auto"`), never from the interface: an English answer in the Arabic
+  interface reads left to right.
+- **A citation chip is laid out in the interface's direction and isolated
+  from the sentence around it**, and the title inside it takes its direction
+  from itself. The title is marked with the language it is in (`lang`), which
+  is not always the interface's: a document may have a title in one language
+  only.
+- **Direction-formatting characters are taken out of text from the API**
+  before it is shown (`src/lib/stream-contract.ts`): the embeddings, overrides
+  and isolates, U+202A to U+202E and U+2066 to U+2069. One of them in an
+  answer would draw the chips beside other sentences than their own. The
+  marks Arabic text uses (U+200E, U+200F, U+061C) are kept.
+- **A screen reader is told the answer once.** The conversation is a live
+  region; an answer is marked busy (`aria-busy`) while it is being written,
+  and the final answer is a new element. This has not been tried with a
+  screen reader yet.
 
 ## Development
 
@@ -55,5 +153,43 @@ Lint rules (import order, base-path guard) are documented in `eslint.config.mjs`
 ### Checks
 
 Before committing, run `npm run format:check`, `npm run lint:check`,
-`npm run typecheck` and `npm run build`. CI (`.github/workflows/ci.yml`) runs
-the same checks on every push to `main` and every pull request.
+`npm run typecheck`, `npm run build`, `npm run test` and `npm run test:e2e`.
+CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main`
+and every pull request.
+
+### Tests
+
+Two levels, and no test needs the real API, a model or a database.
+
+- **Unit and component tests** (Vitest, Testing Library) sit beside the file
+  they test, as `*.test.ts`: the pure functions (reading events, checking them
+  against the contract, building an answer from them) and components with
+  behaviour of their own.
+- **Browser tests** (Playwright, in `e2e/`) run against a production build:
+  what a person sees when they ask.
+
+The API is replaced by a stand-in, `e2e/fake-api.mts`, a small server that
+Playwright starts beside the app and that answers with the recorded streams in
+`e2e/mocks.ts`. The app is pointed at it by `API_URL`, the setting that points
+it at the real API, so the forwarding is in every test. Playwright's
+`page.route` is not used for this: it only sees what the browser sends, and
+the browser never calls the API.
+
+- A test picks its stream by the question it asks. The recordings are typed
+  from the stream contract, so a change to the contract stops them compiling.
+- A stream that a test looks at before it ends waits 1.5 seconds before its
+  last event.
+- The stand-in refuses a request that carries a cookie, so a test fails if the
+  app starts passing the visitor's on.
+- A new page is added to `e2e/pages.ts`, with the states it can be in. The
+  accessibility check (axe, WCAG 2.2 AA) and the narrow-screen check (nothing
+  scrolls sideways at 360 pixels) go through every page, state and interface
+  language listed there.
+
+### Components
+
+`src/components/ui/` holds shadcn/ui components as its CLI added them. One is
+changed: the destructive `Alert` shows its description in the full
+`destructive` colour, because the registry's 90% fails WCAG AA contrast on the
+card (the accessibility check caught it). Re-adding `alert` with `--overwrite`
+would undo that, and the check would fail again.

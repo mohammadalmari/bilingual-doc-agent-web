@@ -1,0 +1,123 @@
+/**
+ * Every page of the app, for the checks that go through all of them: the
+ * accessibility check and the narrow-screen check, in both interface
+ * languages. A new page is added here.
+ *
+ * The interface's texts are written out, not imported from the app: a test
+ * says what a person should see, and a changed text must be changed here
+ * on purpose.
+ */
+import { expect, type Page } from "@playwright/test";
+
+import { questions } from "./mocks.ts";
+
+export const languages = ["en", "ar"] as const;
+
+export type Language = (typeof languages)[number];
+
+export const interfaceText = {
+  en: {
+    direction: "ltr",
+    heading: "Ask the documents",
+    questionLabel: "Your question",
+    send: "Send",
+    searching: "Searching the documents",
+    answering: "Writing the answer",
+    page: (page: number) => `Annual Report 2023 · page ${page}`,
+    errorTitle: "This question could not be answered",
+    failed:
+      "The answer could not be loaded. Check your connection and try again.",
+  },
+  ar: {
+    direction: "rtl",
+    heading: "اسأل عن المستندات",
+    questionLabel: "سؤالك",
+    send: "إرسال",
+    searching: "جارٍ البحث في المستندات",
+    answering: "جارٍ كتابة الإجابة",
+    page: (page: number) => `التقرير السنوي 2023 · صفحة ${page}`,
+    errorTitle: "تعذّرت الإجابة عن هذا السؤال",
+    failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",
+  },
+} as const;
+
+/** Types a question into the chat and sends it. */
+export async function ask(page: Page, language: Language, question: string) {
+  const box = page.getByLabel(interfaceText[language].questionLabel);
+  await box.fill(question);
+  await box.press("Enter");
+}
+
+/** The conversation: where questions and answers are shown. */
+export function conversation(page: Page) {
+  return page.getByRole("log");
+}
+
+type PageUnderTest = {
+  name: string;
+  path: (language: Language) => string;
+  // The text the page shows once it has loaded.
+  loaded: (language: Language) => string;
+  needsSignIn: boolean;
+  // What the page can look like, each reached from a fresh load. The
+  // checks go through every one.
+  states: {
+    name: string;
+    reach: (page: Page, language: Language) => Promise<void>;
+  }[];
+};
+
+export const pages: PageUnderTest[] = [
+  {
+    name: "chat",
+    path: (language) => `/${language}`,
+    loaded: (language) => interfaceText[language].heading,
+    needsSignIn: false,
+    states: [
+      { name: "before a question", reach: async () => {} },
+      {
+        // The stand-in API holds this stream open before its last event.
+        name: "an answer on its way",
+        reach: async (page, language) => {
+          await ask(page, language, questions.english);
+          await expect(
+            conversation(page).getByText(interfaceText[language].page(7))
+          ).toBeVisible();
+          await expect(
+            conversation(page).getByText(interfaceText[language].answering)
+          ).toBeVisible();
+        },
+      },
+      {
+        name: "an answer with citation chips",
+        reach: async (page, language) => {
+          await ask(
+            page,
+            language,
+            language === "ar" ? questions.arabic : questions.english
+          );
+          await expect(
+            conversation(page).getByText(interfaceText[language].page(4))
+          ).toBeVisible();
+          // The answer is complete when its step is no longer shown.
+          await expect(conversation(page).getByRole("status")).toBeHidden();
+        },
+      },
+      {
+        name: "a chip with a long title",
+        reach: async (page, language) => {
+          await ask(page, language, questions.longTitle);
+          await expect(conversation(page).getByText("112")).toBeVisible();
+          await expect(conversation(page).getByRole("status")).toBeHidden();
+        },
+      },
+      {
+        name: "an error",
+        reach: async (page, language) => {
+          await ask(page, language, questions.unavailable);
+          await expect(conversation(page).getByRole("alert")).toBeVisible();
+        },
+      },
+    ],
+  },
+];

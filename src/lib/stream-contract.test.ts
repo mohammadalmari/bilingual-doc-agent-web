@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+
+import { type Citation, parseAnswerEvent } from "@/lib/stream-contract";
+
+const citation: Citation = {
+  handle: "P1",
+  document_id: "annual-report-2023",
+  document_title: { en: "Annual Report 2023", ar: null },
+  locator: { type: "page", page: 4, page_label: "iv" },
+  snippet: "Leakage fell",
+};
+
+const final = {
+  answer: "Leakage fell.",
+  sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
+  citations: [citation],
+  usage: null,
+};
+
+describe("parseAnswerEvent", () => {
+  it.each([
+    ["status", { step: "searching" }],
+    ["token", { text: "Leakage" }],
+    ["citation", citation],
+    ["final", final],
+    ["error", { message: "Something went wrong." }],
+  ])("reads a %s event", (event, data) => {
+    expect(parseAnswerEvent(event, JSON.stringify(data))).toEqual({
+      event,
+      data,
+    });
+  });
+
+  it("reads a step it has no name for, so that it can still be shown", () => {
+    expect(parseAnswerEvent("status", '{"step":"querying_table"}')).toEqual({
+      event: "status",
+      data: { step: "querying_table" },
+    });
+  });
+
+  it.each([
+    ["data that is not JSON", "token", "Leakage"],
+    ["data that is a list", "token", "[]"],
+    ["an event the contract does not have", "done", "{}"],
+    ["a token with no text", "token", "{}"],
+    ["a token whose text is not a string", "token", '{"text":1}'],
+    ["a status with no step", "status", "{}"],
+    ["an error with no message", "error", "{}"],
+    [
+      "a citation to page 0",
+      "citation",
+      JSON.stringify({
+        ...citation,
+        locator: { type: "page", page: 0, page_label: null },
+      }),
+    ],
+    [
+      "a citation whose locator is not a page",
+      "citation",
+      JSON.stringify({
+        ...citation,
+        // A page's fields too, so only its type says it is not one.
+        locator: { type: "sheet", page: 1, page_label: null, rows: [1, 4] },
+      }),
+    ],
+    [
+      "a citation with no title",
+      "citation",
+      JSON.stringify({ ...citation, document_title: undefined }),
+    ],
+    [
+      "a final whose sentence has no handles",
+      "final",
+      JSON.stringify({ ...final, sentences: [{ text: "Leakage fell." }] }),
+    ],
+    [
+      "a final with a citation that is not one",
+      "final",
+      JSON.stringify({ ...final, citations: [{ handle: "P1" }] }),
+    ],
+  ])("skips %s", (_name, event, data) => {
+    expect(parseAnswerEvent(event, data)).toBeNull();
+  });
+
+  // U+202E and its kind set the direction of everything after them, to the
+  // end of the paragraph: in an answer, that moves the citation chips.
+  it.each([
+    ["an override", "\u202E"],
+    ["an embedding", "\u202B"],
+    ["the end of an embedding", "\u202C"],
+    ["an isolate", "\u2067"],
+    ["the end of an isolate", "\u2069"],
+  ])("takes %s out of every text that is shown", (_name, character) => {
+    const dirty = `Leakage${character} fell.`;
+
+    expect(
+      parseAnswerEvent("token", JSON.stringify({ text: dirty }))
+    ).toMatchObject({ data: { text: "Leakage fell." } });
+    expect(
+      parseAnswerEvent("error", JSON.stringify({ message: dirty }))
+    ).toMatchObject({ data: { message: "Leakage fell." } });
+    expect(
+      parseAnswerEvent(
+        "citation",
+        JSON.stringify({
+          ...citation,
+          document_title: { en: dirty, ar: dirty },
+        })
+      )
+    ).toMatchObject({
+      data: { document_title: { en: "Leakage fell.", ar: "Leakage fell." } },
+    });
+    expect(
+      parseAnswerEvent(
+        "final",
+        JSON.stringify({
+          ...final,
+          answer: dirty,
+          sentences: [{ text: dirty, handles: ["P1"] }],
+          citations: [{ ...citation, document_title: { en: dirty, ar: null } }],
+        })
+      )
+    ).toMatchObject({
+      data: {
+        answer: "Leakage fell.",
+        sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
+        citations: [{ document_title: { en: "Leakage fell.", ar: null } }],
+      },
+    });
+  });
+
+  it.each([
+    ["a right-to-left mark", "\u200F"],
+    ["a left-to-right mark", "\u200E"],
+    ["an Arabic letter mark", "\u061C"],
+  ])(
+    "keeps %s, which Arabic text uses and which opens nothing",
+    (_name, mark) => {
+      const text = `تسرب${mark} 18`;
+
+      expect(parseAnswerEvent("token", JSON.stringify({ text }))).toMatchObject(
+        {
+          data: { text },
+        }
+      );
+    }
+  );
+});

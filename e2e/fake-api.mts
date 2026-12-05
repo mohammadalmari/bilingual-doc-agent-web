@@ -1,0 +1,100 @@
+/**
+ * The stand-in for the API in the browser tests: the paths the real one
+ * serves, answered with recorded streams.
+ *
+ * It is a process of its own because the browser never calls the API; the
+ * app's server does. Playwright's `page.route` only sees what the browser
+ * sends, so it cannot stand in here. The app is pointed at this by
+ * `API_URL`, the setting that points it at the real API, and its
+ * forwarding is in every test.
+ *
+ * Run by Node as it is (`node e2e/fake-api.mts`, Node 22.18 or later). Keep
+ * it small: a stand-in with logic of its own needs tests of its own.
+ */
+import { createServer, type ServerResponse } from "node:http";
+import { setTimeout as wait } from "node:timers/promises";
+
+import { recordingFor } from "./mocks.ts";
+
+const PORT = Number(process.env.PORT ?? 8099);
+
+// Between events, so the page is seen mid-stream; and before the last one
+// of a stream a test wants to look at before it ends.
+const GAP_MS = 20;
+const HOLD_MS = 1500;
+
+function refuse(response: ServerResponse, status: number, detail: string) {
+  // Loud on purpose: a silent empty answer would hide a wrong address or a
+  // question no stream was recorded for.
+  console.error(`fake API: ${status} ${detail}`);
+  response.writeHead(status, { "Content-Type": "application/json" });
+  response.end(JSON.stringify({ detail }));
+}
+
+const server = createServer(async (request, response) => {
+  if (request.method === "GET" && request.url === "/health") {
+    response.writeHead(200, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ status: "ok" }));
+    return;
+  }
+  if (request.method !== "POST" || request.url !== "/questions") {
+    refuse(
+      response,
+      404,
+      `nothing is served at ${request.method} ${request.url}`
+    );
+    return;
+  }
+  // The app sends the API the question and nothing of the visitor's. A
+  // test that gives the browser a cookie fails here if that stops.
+  if (request.headers.cookie !== undefined) {
+    refuse(response, 400, "the visitor's cookie was forwarded");
+    return;
+  }
+
+  let body = "";
+  for await (const piece of request) {
+    body += piece;
+  }
+  let question: unknown;
+  try {
+    question = (JSON.parse(body) as { question?: unknown }).question;
+  } catch {
+    question = undefined;
+  }
+  const recording =
+    typeof question === "string" ? recordingFor(question) : undefined;
+  if (recording === undefined) {
+    refuse(
+      response,
+      500,
+      `no stream is recorded for ${JSON.stringify(question)}`
+    );
+    return;
+  }
+  if (recording.kind === "unavailable") {
+    response.writeHead(503, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ detail: "unavailable" }));
+    return;
+  }
+
+  response.writeHead(200, {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  const last = recording.events.length - 1;
+  for (const [index, event] of recording.events.entries()) {
+    await wait(index === last && recording.holdBeforeLast ? HOLD_MS : GAP_MS);
+    if (response.destroyed) {
+      return;
+    }
+    response.write(
+      `event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`
+    );
+  }
+  response.end();
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`fake API on http://127.0.0.1:${PORT}`);
+});
