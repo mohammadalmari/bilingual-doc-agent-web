@@ -22,6 +22,25 @@ for (const each of pages) {
           await expect(page.getByText(each.loaded(language))).toBeVisible();
           await state.reach(page, language);
 
+          // Judge the page as it settles, not mid-transition: a colour
+          // that fades in once a field turns invalid passed while axe ran
+          // before the fade ended, and failed in slower CI.
+          // Only those that run in time and end: one driven by scrolling
+          // (the conversation's fade) or looping for ever never finishes.
+          // One cancelled on the way is done too.
+          await page.evaluate(() =>
+            Promise.all(
+              document
+                .getAnimations()
+                .filter(
+                  (animation) =>
+                    animation.timeline === document.timeline &&
+                    animation.effect?.getComputedTiming().endTime !== Infinity
+                )
+                .map((animation) => animation.finished.catch(() => undefined))
+            )
+          );
+
           const { violations } = await new AxeBuilder({ page })
             .withTags(WCAG_2_2_AA)
             .analyze();

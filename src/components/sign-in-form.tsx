@@ -15,6 +15,12 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+// An invalid field turns everything in it the destructive colour, the typed
+// text included, and red on the input's grey fill is 4.3:1, under WCAG AA.
+// The label, border and message already say it is wrong; what was typed
+// stays readable.
+const typedText = "text-foreground";
+
 const notYetTried: SignInState = { failed: false, username: "" };
 
 /**
@@ -44,6 +50,7 @@ export function SignInForm({
           <Input
             id={usernameId}
             name="username"
+            className={typedText}
             defaultValue={state.username}
             autoComplete="username"
             autoCapitalize="none"
@@ -58,6 +65,7 @@ export function SignInForm({
           <Input
             id={passwordId}
             name="password"
+            className={typedText}
             type="password"
             autoComplete="current-password"
             required

@@ -281,7 +281,9 @@ the browser never calls the API.
 - A new page is added to `e2e/pages.ts`, with the states it can be in. The
   accessibility check (axe, WCAG 2.2 AA) and the narrow-screen check (nothing
   scrolls sideways at 360 pixels) go through every page, state and interface
-  language listed there.
+  language listed there. The accessibility check waits for a state's
+  transitions to end first: it once ran before an invalid field's text had
+  faded to red, passed locally, and failed only in slower CI.
 
 ### Components
 
