@@ -18,6 +18,7 @@ export type Language = (typeof languages)[number];
 export const interfaceText = {
   en: {
     direction: "ltr",
+    languageName: "English",
     heading: "Ask the documents",
     questionLabel: "Your question",
     send: "Send",
@@ -30,6 +31,7 @@ export const interfaceText = {
   },
   ar: {
     direction: "rtl",
+    languageName: "العربية",
     heading: "اسأل عن المستندات",
     questionLabel: "سؤالك",
     send: "إرسال",

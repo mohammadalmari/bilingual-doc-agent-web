@@ -169,6 +169,65 @@ test("an Arabic answer in the English interface reads right to left", async ({
   ).toHaveCSS("direction", "rtl");
 });
 
+for (const language of languages) {
+  test(`a mixed sentence keeps its chips and numbers in order, in the ${language} interface`, async ({
+    page,
+  }) => {
+    await page.goto(`/${language}`);
+
+    await ask(page, language, questions.mixed);
+    await expect(conversation(page).getByRole("status")).toBeHidden();
+
+    // Where each piece is drawn. The answer is Arabic, so it reads from the
+    // right: each piece is drawn left of the one before, or on a line below.
+    const answer = conversation(page)
+      .getByRole("paragraph")
+      .filter({ hasText: sentences.mixedNetwork });
+    const left = (piece: string) =>
+      answer.evaluate((paragraph, piece) => {
+        const walker = document.createTreeWalker(
+          paragraph,
+          NodeFilter.SHOW_TEXT
+        );
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const at = node.textContent!.indexOf(piece);
+          if (at >= 0) {
+            const range = document.createRange();
+            range.setStart(node, at);
+            range.setEnd(node, at + piece.length);
+            const { left, top } = range.getBoundingClientRect();
+            return { left, top };
+          }
+        }
+        throw new Error(`${piece} is not in the answer`);
+      }, piece);
+    const chip = async (cited: number) => {
+      const box = (await conversation(page)
+        .getByText(interfaceText[language].page(cited))
+        .boundingBox())!;
+      return { left: box.x, top: box.y };
+    };
+
+    const order = [
+      await left("Northern Plant"),
+      await left("18"),
+      await left("بالمئة"),
+      await left("2023"),
+      await chip(4),
+      await left("وامتدت"),
+      await left("120"),
+      await chip(7),
+    ];
+    // A chip is a little higher than the text beside it: only a difference
+    // of more than that is another line.
+    const reading = (
+      a: { left: number; top: number },
+      b: { left: number; top: number }
+    ) => (Math.abs(a.top - b.top) > 8 ? a.top - b.top : b.left - a.left);
+    expect(order).toEqual([...order].sort(reading));
+  });
+}
+
 test("markup in an answer or a title is shown as text, not run", async ({
   page,
 }) => {
