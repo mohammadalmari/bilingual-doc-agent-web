@@ -4,12 +4,13 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import { type Answer, applyEvent, endStream, noAnswerYet } from "@/lib/answer";
 import type { Dictionary } from "@/lib/dictionaries";
-import type { InterfaceLanguage } from "@/lib/interface-language";
+import { directionOf, type InterfaceLanguage } from "@/lib/interface-language";
 import { MAX_QUESTION_CHARACTERS } from "@/lib/question";
 import { readServerSentEvents } from "@/lib/server-sent-events";
 import { parseAnswerEvent } from "@/lib/stream-contract";
 
 import { AnswerView } from "@/components/chat/answer-view";
+import { MessageText } from "@/components/chat/message-text";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
@@ -131,7 +132,7 @@ export function Chat({
                             render={<p dir="auto" />}
                             className="whitespace-pre-wrap"
                           >
-                            {exchange.question}
+                            <MessageText text={exchange.question} />
                           </BubbleContent>
                         </Bubble>
                       </MessageContent>
@@ -176,7 +177,9 @@ export function Chat({
             ref={questionBox}
             name="question"
             // What is typed sets the direction, not the interface language.
-            dir="auto"
+            // With no letters yet, `auto` would fall back to left to right:
+            // the box takes the interface's direction until there are.
+            dir={/\p{L}/u.test(draft) ? "auto" : directionOf(language)}
             rows={2}
             // The box grows with what is typed, up to here; past it, it
             // scrolls, so a long question cannot push the page off screen.

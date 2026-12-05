@@ -3,6 +3,7 @@ import type { Dictionary } from "@/lib/dictionaries";
 import type { InterfaceLanguage } from "@/lib/interface-language";
 
 import { CitationChip } from "@/components/chat/citation-chip";
+import { MessageText } from "@/components/chat/message-text";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -73,7 +74,7 @@ export function AnswerView({
           <BubbleContent render={<p dir="auto" />}>
             {answer.parts.map((part, index) =>
               part.type === "text" ? (
-                part.text
+                <MessageText key={index} text={part.text} />
               ) : (
                 <CitationChip
                   // Parts are only ever appended, or replaced all at once.

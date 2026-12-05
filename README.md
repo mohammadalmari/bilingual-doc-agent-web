@@ -56,10 +56,13 @@ src/
     api/questions/   the endpoint the browser asks; it forwards to the API
   components/
     chat/            the chat: the question box, an answer, a citation chip
+    language-switch.tsx
+                     the link to the other interface language
     ui/              shadcn/ui components, added by its CLI
-  lib/               the stream contract and its parsing, the interface texts,
-                     the API's address
+  lib/               the stream contract and its parsing, the interface texts
+                     and languages, number isolation, the API's address
   test/              setup for the unit tests
+  proxy.ts           sends `/` to the interface language the browser asks for
 e2e/                 the browser tests, and the stand-in for the API
 ```
 
@@ -112,8 +115,22 @@ last, and the conversation is gone on reload.
 ## Language and direction
 
 Every page is under its interface language, `/en` or `/ar`, which sets the
-page's language and direction (`src/app/[lang]/layout.tsx`). `/` opens `/en`:
-there is no way to choose a language on the page yet.
+page's language and direction (`src/app/[lang]/layout.tsx`). The bare address
+opens the one the browser asks for, and a link at the top of the page
+switches to the other.
+
+- **`/` follows the browser's `Accept-Language`** (`src/proxy.ts`,
+  `preferredLanguage` in `src/lib/interface-language.ts`): Arabic when the
+  browser ranks it above English, English otherwise, including when it names
+  neither. The redirect is temporary and varies by that header, so no cache
+  hands one browser's choice to another. Rejected: always opening `/en`,
+  which made an Arabic reader find the switch in a language they may not
+  read.
+- **The switch names each language in itself** (`English`, `العربية`;
+  `src/components/language-switch.tsx`), so a person who cannot read the
+  page's language can still find their own. It opens the chat at the other
+  language's address; the conversation does not follow, as it does not
+  survive a reload either.
 
 - **Every interface text is in `src/lib/dictionaries.ts`, in both languages.**
   A text missing from one is a type error. A page reads its dictionary on the
@@ -121,6 +138,23 @@ there is no way to choose a language on the page yet.
 - **A question and an answer take their direction from their own text**
   (`dir="auto"`), never from the interface: an English answer in the Arabic
   interface reads left to right.
+- **The question box takes the interface's direction until a letter is
+  typed**, then its text's. The first version used `dir="auto"` alone, and
+  an empty box fell back to left to right: in the Arabic interface the cursor
+  and the placeholder started on the left.
+- **Numbers in a question or an answer are direction-isolated**
+  (`isolateNumbers` in `src/lib/direction.ts`, drawn by
+  `src/components/chat/message-text.tsx`). Left to the bidirectional
+  algorithm, a number after an English name in an Arabic sentence
+  (`في Northern Plant 18 بالمئة`) is drawn on the name's far side and the
+  sentence reads out of order. A number joined to letters (`A4`,
+  `COVID-19`) is left alone: it belongs with them.
+- **The cost of isolating numbers, chosen:** an English title that ends in a
+  number is split inside Arabic text. In `وفق Annual Report 2023 فإن`, 2023
+  is drawn on the left of the title. Plain text cannot tell that number from
+  one that belongs to the Arabic after it. Rejected: leaving a number after
+  an English word unisolated, which scrambles the sentence above instead.
+  Titles in citation chips are isolated whole and are not affected.
 - **A citation chip is laid out in the interface's direction and isolated
   from the sentence around it**, and the title inside it takes its direction
   from itself. The title is marked with the language it is in (`lang`), which
