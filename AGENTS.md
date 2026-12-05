@@ -41,6 +41,8 @@ npm run format      # Prettier, writes
 npm run lint        # ESLint with fixes, including import order
 npm run typecheck   # generates route types, then tsc
 npm run build       # proves the app bundles
+npm run test        # unit and component tests
+npm run test:e2e    # browser tests, against a fresh production build
 ```
 
 Fix the cause of a failure rather than suppressing it. When a rule must be
@@ -54,10 +56,18 @@ disabled, name it on that line and say why.
   `data-security.md`, `internationalization.md`.
 - **Components** from shadcn/ui are added with its CLI
   (`npx shadcn@latest add <name>`) into `src/components/ui/`, never written
-  or copied by hand. Colours are the tokens in
+  or copied by hand. The one exception is `alert.tsx`, changed for contrast:
+  the README's Components section says how. Colours are the tokens in
   [src/app/globals.css](src/app/globals.css).
 - **Imports** use `@/` for `src/`. ESLint orders them; see
   [eslint.config.mjs](eslint.config.mjs).
+- **The API is called from one place**:
+  [src/app/api/questions/route.ts](src/app/api/questions/route.ts), with the
+  address from [src/lib/api.ts](src/lib/api.ts). A new call to the API is a
+  Route Handler that sends the API only what it needs, never the visitor's
+  headers.
+- **Interface text** goes in [src/lib/dictionaries.ts](src/lib/dictionaries.ts),
+  in both languages, and reaches a client component as a prop.
 - **Generated files** are never edited: `.next/`, `next-env.d.ts`.
 - **Comments** say why, not what. Keep them short.
 

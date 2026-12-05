@@ -1,0 +1,186 @@
+import { describe, expect, it } from "vitest";
+
+import { type Answer, applyEvent, endStream, noAnswerYet } from "@/lib/answer";
+import type { AnswerEvent, Citation } from "@/lib/stream-contract";
+
+function citation(handle: string, page: number): Citation {
+  return {
+    handle,
+    document_id: "annual-report-2023",
+    document_title: { en: "Annual Report 2023", ar: null },
+    locator: { type: "page", page, page_label: null },
+    snippet: "",
+  };
+}
+
+function after(...events: AnswerEvent[]): Answer {
+  return events.reduce(applyEvent, noAnswerYet);
+}
+
+const token = (text: string): AnswerEvent => ({
+  event: "token",
+  data: { text },
+});
+
+const p1 = citation("P1", 4);
+const p2 = citation("P2", 7);
+
+describe("applyEvent", () => {
+  it("joins the tokens into the text so far", () => {
+    const answer = after(token("Leakage"), token(" fell."));
+
+    expect(answer).toEqual({
+      phase: "streaming",
+      step: null,
+      parts: [{ type: "text", text: "Leakage fell." }],
+    });
+  });
+
+  it("puts a citation after the text it arrived after", () => {
+    const answer = after(
+      token("Leakage fell."),
+      { event: "citation", data: p1 },
+      token(" The network grew.")
+    );
+
+    expect(answer).toMatchObject({
+      parts: [
+        { type: "text", text: "Leakage fell." },
+        { type: "citation", citation: p1 },
+        { type: "text", text: " The network grew." },
+      ],
+    });
+  });
+
+  it("keeps the latest step", () => {
+    const answer = after(
+      { event: "status", data: { step: "searching" } },
+      { event: "status", data: { step: "answering" } }
+    );
+
+    expect(answer).toMatchObject({ phase: "streaming", step: "answering" });
+  });
+
+  it("replaces what was streamed with the final answer", () => {
+    const answer = after(
+      token("Leakage fell."),
+      { event: "citation", data: p1 },
+      token(" Leakage will reach zero."),
+      {
+        event: "final",
+        data: {
+          answer: "Leakage fell.",
+          sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
+          citations: [p1],
+          usage: null,
+        },
+      }
+    );
+
+    expect(answer).toEqual({
+      phase: "final",
+      parts: [
+        { type: "text", text: "Leakage fell." },
+        { type: "citation", citation: p1 },
+      ],
+    });
+  });
+
+  it("puts each final sentence's citations after that sentence", () => {
+    const answer = after({
+      event: "final",
+      data: {
+        answer: "Leakage fell. The network grew.",
+        sentences: [
+          { text: "Leakage fell.", handles: ["P1", "P2"] },
+          { text: "The network grew.", handles: ["P2"] },
+        ],
+        citations: [p1, p2],
+        usage: null,
+      },
+    });
+
+    expect(answer).toEqual({
+      phase: "final",
+      parts: [
+        { type: "text", text: "Leakage fell." },
+        { type: "citation", citation: p1 },
+        { type: "citation", citation: p2 },
+        { type: "text", text: " The network grew." },
+        { type: "citation", citation: p2 },
+      ],
+    });
+  });
+
+  it("makes no chip for a handle the final citations do not have", () => {
+    const answer = after({
+      event: "final",
+      data: {
+        answer: "Leakage fell.",
+        sentences: [{ text: "Leakage fell.", handles: ["P9"] }],
+        citations: [p1],
+        usage: null,
+      },
+    });
+
+    expect(answer).toEqual({
+      phase: "final",
+      parts: [{ type: "text", text: "Leakage fell." }],
+    });
+  });
+
+  it("shows a final answer that has no sentences as its text", () => {
+    const answer = after({
+      event: "final",
+      data: { answer: "No answer.", sentences: [], citations: [], usage: null },
+    });
+
+    expect(answer).toEqual({
+      phase: "final",
+      parts: [{ type: "text", text: "No answer." }],
+    });
+  });
+
+  it("drops what was streamed when an error arrives", () => {
+    const answer = after(
+      token("Leakage fell"),
+      { event: "citation", data: p1 },
+      { event: "error", data: { message: "Something went wrong." } }
+    );
+
+    expect(answer).toEqual({
+      phase: "error",
+      message: "Something went wrong.",
+    });
+  });
+
+  it.each([
+    [
+      "final",
+      after({
+        event: "final",
+        data: { answer: "Done.", sentences: [], citations: [], usage: null },
+      }),
+    ],
+    ["error", after({ event: "error", data: { message: "No." } })],
+  ])("ignores whatever follows %s", (_name, ended) => {
+    expect(applyEvent(ended, token(" more"))).toBe(ended);
+  });
+});
+
+describe("endStream", () => {
+  it("fails an answer the stream ended without finishing", () => {
+    expect(endStream(after(token("Leakage fell")))).toEqual({
+      phase: "failed",
+    });
+  });
+
+  it("leaves a finished answer as it is", () => {
+    const finished = after({
+      event: "error",
+      data: { message: "Something went wrong." },
+    });
+
+    expect(endStream(finished)).toBe(finished);
+  });
+});

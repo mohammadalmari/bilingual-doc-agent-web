@@ -1,0 +1,126 @@
+import { questionsAddress } from "@/lib/api";
+import { parseQuestion } from "@/lib/question";
+
+// A question is at most 2000 characters. Written as JSON escapes, the
+// longest one is under 32 KiB; anything larger is not a question.
+const MAX_BODY_BYTES = 32 * 1024;
+
+// The API gives its model 120 seconds. A stream still open well after that
+// is stuck, and is closed so it does not hold a connection for ever.
+const STREAM_LIMIT_MS = 180_000;
+
+function refuse(status: number, error: string): Response {
+  return Response.json({ error }, { status });
+}
+
+/** The body as text, or null once it is longer than `limit` bytes. */
+async function readBody(
+  request: Request,
+  limit: number
+): Promise<string | null> {
+  if (request.body === null) {
+    return "";
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return text + decoder.decode();
+    }
+    bytes += value.byteLength;
+    if (bytes > limit) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/**
+ * Forwards a question to the API and streams its answer back as it comes:
+ * the server-sent events of the stream contract, untouched.
+ *
+ * The browser's request is not passed on. The API is sent the question and
+ * nothing else: no cookie, no header of the visitor's.
+ */
+export async function POST(request: Request): Promise<Response> {
+  // Also what stops another site's form from posting here: a form cannot
+  // send JSON, and a script that tries is stopped by the browser's
+  // cross-origin check before the request is made.
+  const contentType = request.headers.get("content-type") ?? "";
+  if (contentType.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return refuse(415, "The body must be JSON.");
+  }
+
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (body === null) {
+    return refuse(413, "The body is too large.");
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    return refuse(400, "The body is not JSON.");
+  }
+  const question = parseQuestion(json);
+  if (question === null) {
+    return refuse(400, "A question of 1 to 2000 characters is required.");
+  }
+
+  const address = questionsAddress();
+  if (address === null) {
+    console.error("API_URL is not set, or is not an http(s) address.");
+    return refuse(503, "The API is not available.");
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(address, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ question }),
+      cache: "no-store",
+      // The API answers here or not at all: a redirect is never followed
+      // to another address.
+      redirect: "error",
+      // Stops the API's work when the person leaves, and at the limit.
+      signal: AbortSignal.any([
+        request.signal,
+        AbortSignal.timeout(STREAM_LIMIT_MS),
+      ]),
+    });
+  } catch (error) {
+    // The reason is for the log. It may name the API's address.
+    console.error("The API could not be reached.", error);
+    return refuse(502, "The API is not available.");
+  }
+
+  const upstreamType = upstream.headers.get("content-type") ?? "";
+  if (
+    !upstream.ok ||
+    upstream.body === null ||
+    !upstreamType.startsWith("text/event-stream")
+  ) {
+    console.error(`The API answered ${upstream.status} (${upstreamType}).`);
+    await upstream.body?.cancel();
+    return refuse(502, "The API is not available.");
+  }
+
+  return new Response(upstream.body, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      // An answer is one person's, and is never stored or reshaped on the
+      // way.
+      "Cache-Control": "no-store, no-transform",
+      // Tells a reverse proxy such as nginx not to hold the events back.
+      "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}

@@ -1,0 +1,227 @@
+/**
+ * Recorded streams: what the stand-in API (`fake-api.mts`) answers, built
+ * from the stream contract's own types. If the contract changes, this file
+ * stops compiling.
+ *
+ * A test picks its stream by the question it asks. Nothing here is state a
+ * test sets: tests run in parallel.
+ *
+ * The `.ts` in the import is for Node, which runs this file as it is.
+ */
+import type { AnswerEvent, Citation } from "../src/lib/stream-contract.ts";
+
+export type Recording =
+  | {
+      kind: "stream";
+      events: AnswerEvent[];
+      // A wait before the last event, long enough for a test to see the
+      // page as it is mid-stream.
+      holdBeforeLast?: boolean;
+    }
+  // The API answers 503 instead of streaming.
+  | { kind: "unavailable" };
+
+type RecordedSentence = {
+  text: string;
+  cites: Citation[];
+};
+
+export function citation(
+  handle: string,
+  page: number,
+  title: Citation["document_title"] = {
+    en: "Annual Report 2023",
+    ar: "التقرير السنوي 2023",
+  }
+): Citation {
+  return {
+    handle,
+    document_id: "annual-report-2023",
+    document_title: title,
+    locator: { type: "page", page, page_label: String(page) },
+    snippet: "…",
+  };
+}
+
+/** A sentence as the API streams it: word by word, then its citations. */
+function streamed(sentence: RecordedSentence, first: boolean): AnswerEvent[] {
+  const words = sentence.text.split(" ");
+  return [
+    ...words.map((word, index): AnswerEvent => {
+      // The API puts the space between sentences on the next one's start.
+      const before = index > 0 || !first ? " " : "";
+      return { event: "token", data: { text: before + word } };
+    }),
+    ...sentence.cites.map((cited): AnswerEvent => ({
+      event: "citation",
+      data: cited,
+    })),
+  ];
+}
+
+/**
+ * The events of an answer, in the contract's order. A sentence with no
+ * citations is streamed and then left out of `final`, as the API does with
+ * one whose handles did not hold.
+ */
+export function answer(sentences: RecordedSentence[]): AnswerEvent[] {
+  const kept = sentences.filter((sentence) => sentence.cites.length > 0);
+  const cited = new Map<string, Citation>();
+  for (const sentence of kept) {
+    for (const each of sentence.cites) {
+      cited.set(each.handle, each);
+    }
+  }
+  return [
+    { event: "status", data: { step: "searching" } },
+    { event: "status", data: { step: "answering" } },
+    ...sentences.flatMap((sentence, index) => streamed(sentence, index === 0)),
+    {
+      event: "final",
+      data: {
+        answer: kept.map((sentence) => sentence.text).join(" "),
+        sentences: kept.map((sentence) => ({
+          text: sentence.text,
+          handles: sentence.cites.map((each) => each.handle),
+        })),
+        citations: [...cited.values()],
+        usage: { input_tokens: 1700, output_tokens: 160 },
+      },
+    },
+  ];
+}
+
+/** A stream that ends in `error`, after `streamedFirst` if there is any. */
+export function failure(message: string, streamedFirst = ""): AnswerEvent[] {
+  return [
+    { event: "status", data: { step: "searching" } },
+    ...(streamedFirst
+      ? ([
+          { event: "status", data: { step: "answering" } },
+          { event: "token", data: { text: streamedFirst } },
+        ] satisfies AnswerEvent[])
+      : []),
+    { event: "error", data: { message } },
+  ];
+}
+
+// The API's own two messages (`app/answering/service.py`).
+export const NO_SUPPORTED_ANSWER =
+  "No answer could be supported by the documents.";
+export const FAILED = "Something went wrong while answering. Please try again.";
+
+export const markup = {
+  text: `<img src=x onerror="document.title='broken'"> and <b>bold</b>.`,
+  title: `<script>document.title='broken'</script>`,
+};
+
+/** What each recorded question is, for the tests to ask by name. */
+export const questions = {
+  english: "What does the report say about leakage?",
+  arabic: "ماذا يقول التقرير عن التسرب؟",
+  twoLines: "What does the report\nsay about leakage?",
+  withdrawn: "Which sentence is withdrawn?",
+  unsupported: "What is the population of Mars?",
+  failsMidway: "What fails after it starts?",
+  markup: "What if the answer contains markup?",
+  cutOff: "What if the stream stops?",
+  longTitle: "What if the document's title is long?",
+  override: "What if the answer overrides its direction?",
+  unavailable: "What if the API is down?",
+} as const;
+
+// U+202E, right-to-left override: everything after it in the paragraph is
+// drawn right to left. With the second sentence written backwards, the two
+// read normally and their chips change places.
+export const OVERRIDE = "\u202E";
+
+export const sentences = {
+  leakage: "Leakage fell to 18 percent in 2023.",
+  network: "The network was extended by 120 kilometres.",
+  withdrawn: "Leakage will reach zero by 2030.",
+  arabicLeakage: "انخفض تسرب المياه إلى 18 بالمئة في عام 2023.",
+  partial: "Leakage fell to",
+} as const;
+
+const recordings: Record<string, Recording> = {
+  [questions.english]: {
+    kind: "stream",
+    holdBeforeLast: true,
+    events: answer([
+      { text: sentences.leakage, cites: [citation("P1", 4)] },
+      { text: sentences.network, cites: [citation("P2", 7)] },
+    ]),
+  },
+  [questions.arabic]: {
+    kind: "stream",
+    events: answer([
+      { text: sentences.arabicLeakage, cites: [citation("P1", 4)] },
+    ]),
+  },
+  [questions.twoLines]: {
+    kind: "stream",
+    events: answer([{ text: sentences.leakage, cites: [citation("P1", 4)] }]),
+  },
+  [questions.withdrawn]: {
+    kind: "stream",
+    holdBeforeLast: true,
+    events: answer([
+      { text: sentences.leakage, cites: [citation("P1", 4)] },
+      { text: sentences.withdrawn, cites: [] },
+    ]),
+  },
+  [questions.unsupported]: {
+    kind: "stream",
+    holdBeforeLast: true,
+    events: failure(NO_SUPPORTED_ANSWER),
+  },
+  [questions.failsMidway]: {
+    kind: "stream",
+    holdBeforeLast: true,
+    events: failure(FAILED, sentences.partial),
+  },
+  [questions.markup]: {
+    kind: "stream",
+    events: answer([
+      {
+        text: markup.text,
+        cites: [citation("P1", 2, { en: markup.title, ar: null })],
+      },
+    ]),
+  },
+  [questions.cutOff]: {
+    kind: "stream",
+    holdBeforeLast: true,
+    // No `final` and no `error`: the stream just ends after this text.
+    events: [
+      ...failure("", sentences.partial).slice(0, -1),
+      { event: "token", data: { text: " 18" } },
+    ],
+  },
+  [questions.longTitle]: {
+    kind: "stream",
+    events: answer([
+      {
+        text: sentences.leakage,
+        cites: [
+          citation("P1", 112, {
+            en: "Annual Report of the General Authority for Water Resources and Irrigation Networks 2023",
+            ar: "التقرير السنوي للهيئة العامة للموارد المائية وشبكات الري ومحطات معالجة مياه الصرف الصحي لعام 2023",
+          }),
+        ],
+      },
+    ]),
+  },
+  [questions.override]: {
+    kind: "stream",
+    events: answer([
+      { text: `Leakage fell.${OVERRIDE}`, cites: [citation("P1", 4)] },
+      { text: ".werg tI", cites: [citation("P2", 7)] },
+    ]),
+  },
+  [questions.unavailable]: { kind: "unavailable" },
+};
+
+export function recordingFor(question: string): Recording | undefined {
+  return recordings[question];
+}

@@ -1,6 +1,6 @@
-# The checks that must pass before a commit (see README, "Development"),
-# run on GitHub for every push to main and every pull request, so that the
-# rule doesn't depend on anyone remembering it.
+# The checks and tests that must pass before a commit (see README,
+# "Development"), run on GitHub for every push to main and every pull
+# request, so that the rule doesn't depend on anyone remembering it.
 name: CI
 
 on:
@@ -48,3 +48,15 @@ jobs:
       # Also proves the app bundles; the type check alone doesn't.
       - name: Build
         run: npm run build
+
+      - name: Unit tests
+        run: npm run test
+
+      # Only the browser the tests use, with the system libraries it needs.
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+
+      # Builds again and serves the build. These need no API: the stand-in
+      # in e2e/ answers the app's requests.
+      - name: End-to-end tests
+        run: npm run test:e2e

@@ -1,0 +1,92 @@
+import "server-only";
+
+import type { InterfaceLanguage } from "@/lib/interface-language";
+
+/**
+ * Every piece of interface text, in both languages. A page reads its
+ * dictionary on the server and hands a client component the entries it
+ * needs, so the browser is sent one language, not both.
+ *
+ * `{page}` in an entry is where the component that shows it puts a number.
+ */
+export type Dictionary = {
+  metadata: { title: string; description: string };
+  chat: {
+    heading: string;
+    introduction: string;
+    conversation: string;
+    question: string;
+    answer: string;
+    questionLabel: string;
+    questionPlaceholder: string;
+    send: string;
+    scrollToLatest: string;
+    steps: { searching: string; answering: string; other: string };
+    page: string;
+    errorTitle: string;
+    failed: string;
+  };
+};
+
+// `satisfies` is what makes a text missing from one language a type error.
+const dictionaries = {
+  en: {
+    metadata: {
+      title: "Bilingual Doc Agent",
+      description:
+        "Answers about public documents in Arabic and English, each cited to its document and page.",
+    },
+    chat: {
+      heading: "Ask the documents",
+      introduction:
+        "Ask a question in Arabic or English. Every sentence of the answer cites the document and page it rests on.",
+      conversation: "Conversation",
+      question: "Question",
+      answer: "Answer",
+      questionLabel: "Your question",
+      questionPlaceholder: "Ask a question about the documents",
+      send: "Send",
+      scrollToLatest: "Scroll to the latest message",
+      steps: {
+        searching: "Searching the documents",
+        answering: "Writing the answer",
+        other: "Working",
+      },
+      page: "page {page}",
+      errorTitle: "This question could not be answered",
+      failed:
+        "The answer could not be loaded. Check your connection and try again.",
+    },
+  },
+  ar: {
+    metadata: {
+      title: "وكيل المستندات ثنائي اللغة",
+      description:
+        "إجابات عن المستندات العامة بالعربية والإنجليزية، مع ذكر المستند والصفحة لكل إجابة.",
+    },
+    chat: {
+      heading: "اسأل عن المستندات",
+      introduction:
+        "اطرح سؤالاً بالعربية أو الإنجليزية. كل جملة في الإجابة تذكر المستند والصفحة التي تستند إليها.",
+      conversation: "المحادثة",
+      question: "السؤال",
+      answer: "الإجابة",
+      questionLabel: "سؤالك",
+      questionPlaceholder: "اكتب سؤالاً عن المستندات",
+      send: "إرسال",
+      scrollToLatest: "الانتقال إلى أحدث رسالة",
+      steps: {
+        searching: "جارٍ البحث في المستندات",
+        answering: "جارٍ كتابة الإجابة",
+        other: "جارٍ العمل",
+      },
+      page: "صفحة {page}",
+      errorTitle: "تعذّرت الإجابة عن هذا السؤال",
+      failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",
+    },
+  },
+} satisfies Record<InterfaceLanguage, Dictionary>;
+
+export function getDictionary(language: InterfaceLanguage): Dictionary {
+  return dictionaries[language];
+}
