@@ -29,6 +29,12 @@ Open http://localhost:3000. Pages live in `src/app/` and reload on save.
 The app's server forwards questions to the address in `API_URL`; without it
 every question fails. `.env.example` has it set for an API on this machine.
 
+Sign in with `demo` / `demo`: in development the demo credential, the service
+credential and the session secret have defaults (see "Signing in"). A
+production build has none, and `npm run start` exits until `DEMO_USERNAME`,
+`DEMO_PASSWORD`, `API_SERVICE_TOKEN` and `SESSION_SECRET` are set
+(`.env.example` says what each is).
+
 ## Commands
 
 | Command                | What it does                                                |
@@ -52,17 +58,24 @@ The browser tests need a browser once: `npx playwright install chromium`.
 ```text
 src/
   app/
-    [lang]/          the pages, under their interface language (/en, /ar)
+    [lang]/          the pages, under their interface language (/en, /ar):
+                     the chat, and sign-in/
+    actions/         Server Actions: signing in and out
     api/questions/   the endpoint the browser asks; it forwards to the API
   components/
     chat/            the chat: the question box, an answer, a citation chip
     language-switch.tsx
                      the link to the other interface language
+    sign-in-form.tsx, sign-out-button.tsx
+                     the demo login's form and the button that ends it
     ui/              shadcn/ui components, added by its CLI
   lib/               the stream contract and its parsing, the interface texts
-                     and languages, number isolation, the API's address
+                     and languages, number isolation, the API's address,
+                     the demo login's settings and session
   test/              setup for the unit tests
-  proxy.ts           sends `/` to the interface language the browser asks for
+  instrumentation.ts stops a production server that lacks its settings
+  proxy.ts           sends `/` to the browser's interface language, and a
+                     visitor without a session to sign in
 e2e/                 the browser tests, and the stand-in for the API
 ```
 
@@ -170,6 +183,50 @@ switches to the other.
   and the final answer is a new element. This has not been tried with a
   screen reader yet.
 
+## Signing in
+
+The demo is reached only by signing in with one shared username and password;
+there are no accounts. A visitor without a session is sent from any page to
+`/en/sign-in` or `/ar/sign-in`, signs in, and is sent to the chat. "Sign out"
+in the chat's header ends the session.
+
+- **The credential is read from the environment** (`DEMO_USERNAME`,
+  `DEMO_PASSWORD`; `src/lib/demo-login-settings.ts`) and compared in time
+  that does not depend on where it differs (`src/lib/session.ts`). A wrong one
+  is told it is wrong, not which half; the username is kept so only the
+  password is typed again.
+- **The session is a signed cookie, not a record on the server**
+  (`demo-session`: `HttpOnly`, `SameSite=Lax`, `Secure` outside development,
+  8 hours). It says only "signed in until", signed with HS256 by `jose`, as the
+  bundled Next.js authentication guide recommends. The key is derived from
+  `SESSION_SECRET` and the credential, so changing the password after a leak
+  ends every session signed in with it. Rejected: sessions kept on the server,
+  which would need a store for a demo with no accounts. The cost: a cookie
+  copied before signing out still works until it expires.
+- **Two places check the session.** `src/proxy.ts` sends a visitor without
+  one to sign in, before any page; `/api/questions` checks it again and
+  answers 401, because that is where the API is reached and anyone can call it
+  without the page. A page that renders nothing secret relies on the proxy
+  alone.
+- **The service credential goes with every forwarded question**, as
+  `Authorization: Bearer <API_SERVICE_TOKEN>`, so the API can refuse anything
+  that did not come through this app. It is read only on the server and never
+  reaches the browser; a browser test looks through everything the browser is
+  sent for it.
+- **Development has defaults, production none.** Under `next dev` the
+  credential is `demo` / `demo` and the service token is
+  `dev-only-service-token`, the API's development default too, so the two run
+  together with no setup. Anywhere else `src/instrumentation.ts` exits the
+  server when a setting is missing, a secret is still its development default,
+  or `SESSION_SECRET` is shorter than 32 characters. The username may stay
+  `demo`; it is not a secret. The first version threw an error instead of
+  exiting, and the server stayed up answering 500 to everything, looking
+  healthy to whatever started it.
+
+Limits: no limit on sign-in attempts, so the password must be long enough not
+to be guessed; one credential for everyone, so access cannot be withdrawn
+from one person.
+
 ## Development
 
 ### Tooling
@@ -214,7 +271,13 @@ the browser never calls the API.
 - A stream that a test looks at before it ends waits 1.5 seconds before its
   last event.
 - The stand-in refuses a request that carries a cookie, so a test fails if the
-  app starts passing the visitor's on.
+  app starts passing the visitor's on, and one without the service credential,
+  so every chat test fails if the app stops sending it.
+- The app is started with the test settings in `e2e/settings.ts`. A setup step
+  (`e2e/sign-in.setup.ts`) signs in once through the sign-in page and keeps the
+  session for the other tests; a test that must start signed out says so with
+  `test.use({ storageState: signedOut })`. A page in `e2e/pages.ts` says
+  whether it needs a session, and the sweeps see it with one or without.
 - A new page is added to `e2e/pages.ts`, with the states it can be in. The
   accessibility check (axe, WCAG 2.2 AA) and the narrow-screen check (nothing
   scrolls sideways at 360 pixels) go through every page, state and interface

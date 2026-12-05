@@ -14,6 +14,15 @@ export type Dictionary = {
   // `name` is the language's own name for itself: the switch on the other
   // language's page shows it.
   language: { name: string; switchLabel: string };
+  signIn: {
+    heading: string;
+    introduction: string;
+    username: string;
+    password: string;
+    submit: string;
+    failed: string;
+    signOut: string;
+  };
   chat: {
     heading: string;
     introduction: string;
@@ -40,6 +49,16 @@ const dictionaries = {
         "Answers about public documents in Arabic and English, each cited to its document and page.",
     },
     language: { name: "English", switchLabel: "Interface language" },
+    signIn: {
+      heading: "Sign in",
+      introduction:
+        "This is a demo. Sign in with the username and password you were given.",
+      username: "Username",
+      password: "Password",
+      submit: "Sign in",
+      failed: "The username or password is wrong.",
+      signOut: "Sign out",
+    },
     chat: {
       heading: "Ask the documents",
       introduction:
@@ -69,6 +88,16 @@ const dictionaries = {
         "إجابات عن المستندات العامة بالعربية والإنجليزية، مع ذكر المستند والصفحة لكل إجابة.",
     },
     language: { name: "العربية", switchLabel: "لغة الواجهة" },
+    signIn: {
+      heading: "تسجيل الدخول",
+      introduction:
+        "هذا عرض تجريبي. سجّل الدخول باسم المستخدم وكلمة المرور اللذين أُعطيتهما.",
+      username: "اسم المستخدم",
+      password: "كلمة المرور",
+      submit: "تسجيل الدخول",
+      failed: "اسم المستخدم أو كلمة المرور غير صحيحة.",
+      signOut: "تسجيل الخروج",
+    },
     chat: {
       heading: "اسأل عن المستندات",
       introduction:
