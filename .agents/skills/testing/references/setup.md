@@ -3,9 +3,10 @@
 What to create when the repo has no tests yet. Once it exists, the files
 themselves are the reference and this page is only for rebuilding them.
 
-Nothing below has been run in this repo: it is the starting point, taken
-from the bundled Next.js guides. Read them first, as `AGENTS.md` requires,
-and follow them where they differ:
+The setup exists now: `vitest.config.mts`, `playwright.config.ts`,
+`src/test/setup.ts` and `e2e/` are the truth, and where this page and they
+differ, they are right. The page was first written from the bundled Next.js
+guides and then corrected against what building it showed:
 
 - `node_modules/next/dist/docs/01-app/02-guides/testing/vitest.md`
 - `node_modules/next/dist/docs/01-app/02-guides/testing/playwright.md`
@@ -13,7 +14,7 @@ and follow them where they differ:
 ## Unit and component tests: Vitest
 
 ```bash
-npm install -D vitest @vitejs/plugin-react vite-tsconfig-paths jsdom \
+npm install -D vitest @vitejs/plugin-react jsdom \
   @testing-library/react @testing-library/dom \
   @testing-library/user-event @testing-library/jest-dom
 ```
@@ -21,16 +22,19 @@ npm install -D vitest @vitejs/plugin-react vite-tsconfig-paths jsdom \
 `.npmrc` refuses versions published in the last two days. If one is too
 new, pin the newest that is old enough; don't lift the rule.
 
+Vitest 5 needs `@types/node` at 22 or at 24 and later: this repo pins `^24`.
+`vite-tsconfig-paths` is not needed; Vite resolves the paths itself.
+
 `vitest.config.mts`:
 
 ```ts
 import react from "@vitejs/plugin-react";
-import tsconfigPaths from "vite-tsconfig-paths";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  // tsconfigPaths makes `@/` mean `src/`, as it does in the app.
-  plugins: [tsconfigPaths(), react()],
+  plugins: [react()],
+  // Makes `@/` mean `src/`, as it does in the app.
+  resolve: { tsconfigPaths: true },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
@@ -62,6 +66,10 @@ Scripts in `package.json`:
 
 Vitest cannot render an `async` Server Component. Test what it shows in the
 browser tests, and keep its logic in plain functions that Vitest can call.
+
+A test of server-only code that signs or encrypts (the session, a token)
+starts with `// @vitest-environment node`: the crypto libraries reject the
+byte arrays jsdom hands them.
 
 ## Browser tests: Playwright
 
@@ -142,8 +150,23 @@ What the stand-in must do:
   hides a wrong address.
 
 It runs with Node's built-in TypeScript support (Node 22.18 or later), so
-it needs no build step. Keep it small: a stand-in with logic of its own
-needs tests of its own.
+it needs no build step. Its imports name the `.ts` file, which the type
+check accepts only with `"allowImportingTsExtensions": true` in
+`tsconfig.json`. Keep it small: a stand-in with logic of its own needs
+tests of its own.
+
+Three things the first builds learned:
+
+- **Wait for the page to settle before running axe.** A colour that fades
+  in passes while the fade is running and fails once it ends, which showed
+  up as a test that passed locally and failed in CI. `accessibility.spec.ts`
+  waits for the finite animations to finish; keep that when changing it.
+- **A component from the shadcn registry can fail the contrast rule.** Fix
+  it in `src/components/ui/` and record the exception in `AGENTS.md`, as
+  was done for `alert`.
+- **The build inside `webServer` can pass its 120 seconds on a busy
+  machine.** That is the machine, not the test: run the browser tests
+  alone, not beside another build.
 
 ## CI
 
