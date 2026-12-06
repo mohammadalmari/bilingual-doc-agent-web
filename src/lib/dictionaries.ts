@@ -35,6 +35,7 @@ export type Dictionary = {
     scrollToLatest: string;
     steps: { searching: string; answering: string; other: string };
     page: string;
+    refusalTitle: string;
     errorTitle: string;
     failed: string;
   };
@@ -76,6 +77,7 @@ const dictionaries = {
         other: "Working",
       },
       page: "page {page}",
+      refusalTitle: "Not found in the documents",
       errorTitle: "This question could not be answered",
       failed:
         "The answer could not be loaded. Check your connection and try again.",
@@ -115,6 +117,7 @@ const dictionaries = {
         other: "جارٍ العمل",
       },
       page: "صفحة {page}",
+      refusalTitle: "لم يُعثر على الإجابة في المستندات",
       errorTitle: "تعذّرت الإجابة عن هذا السؤال",
       failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",
     },

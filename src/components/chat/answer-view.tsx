@@ -9,7 +9,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 
-import { CircleAlertIcon, PenLineIcon, SearchIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  PenLineIcon,
+  SearchIcon,
+  SearchXIcon,
+} from "lucide-react";
 
 type ChatText = Dictionary["chat"];
 
@@ -35,6 +40,23 @@ export function AnswerView({
   language: InterfaceLanguage;
   text: ChatText;
 }) {
+  if (answer.phase === "refusal") {
+    return (
+      // Boxed and titled, so it is not taken for an answer; not an alert,
+      // since nothing went wrong. The conversation, a live region, already
+      // reads it out once.
+      <Alert role="note">
+        <SearchXIcon />
+        <AlertTitle>{text.refusalTitle}</AlertTitle>
+        {/* The API words a refusal in the question's language, which may
+            not be the interface's. */}
+        <AlertDescription dir="auto" className="text-card-foreground">
+          {answer.message}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
   if (answer.phase === "error" || answer.phase === "failed") {
     return (
       <Alert variant="destructive">

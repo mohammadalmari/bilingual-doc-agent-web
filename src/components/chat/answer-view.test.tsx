@@ -22,6 +22,7 @@ const text: Dictionary["chat"] = {
     other: "Working",
   },
   page: "page {page}",
+  refusalTitle: "Not found in the documents",
   errorTitle: "This question could not be answered",
   failed: "The answer could not be loaded.",
 };
@@ -74,6 +75,22 @@ describe("AnswerView", () => {
     expect(final).not.toBe(whileStreaming);
     expect(final.parentElement).toHaveAttribute("aria-busy", "false");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("shows a refusal as a titled note, not as an answer or an error", () => {
+    show({
+      phase: "refusal",
+      message: "لا تحتوي الوثائق على إجابة عن هذا السؤال.",
+    });
+
+    const refusal = screen.getByRole("note");
+    expect(refusal).toHaveTextContent("Not found in the documents");
+    // Worded in the question's language, which may not be the interface's.
+    expect(
+      screen.getByText("لا تحتوي الوثائق على إجابة عن هذا السؤال.")
+    ).toHaveAttribute("dir", "auto");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("paragraph")).not.toBeInTheDocument();
   });
 
   it("shows the API's message for an error", () => {

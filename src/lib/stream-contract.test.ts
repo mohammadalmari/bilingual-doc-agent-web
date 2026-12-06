@@ -11,6 +11,7 @@ const citation: Citation = {
 };
 
 const final = {
+  refusal: false,
   answer: "Leakage fell.",
   sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
   citations: [citation],
@@ -23,6 +24,16 @@ describe("parseAnswerEvent", () => {
     ["token", { text: "Leakage" }],
     ["citation", citation],
     ["final", final],
+    [
+      "final",
+      {
+        refusal: true,
+        answer: "The documents do not contain an answer to this question.",
+        sentences: [],
+        citations: [],
+        usage: null,
+      },
+    ],
     ["error", { message: "Something went wrong." }],
   ])("reads a %s event", (event, data) => {
     expect(parseAnswerEvent(event, JSON.stringify(data))).toEqual({
@@ -67,6 +78,16 @@ describe("parseAnswerEvent", () => {
       "a citation with no title",
       "citation",
       JSON.stringify({ ...citation, document_title: undefined }),
+    ],
+    [
+      "a final that does not say whether it is a refusal",
+      "final",
+      JSON.stringify({ ...final, refusal: undefined }),
+    ],
+    [
+      "a final whose refusal is not true or false",
+      "final",
+      JSON.stringify({ ...final, refusal: "false" }),
     ],
     [
       "a final whose sentence has no handles",

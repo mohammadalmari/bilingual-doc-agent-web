@@ -25,6 +25,7 @@ export const interfaceText = {
     searching: "Searching the documents",
     answering: "Writing the answer",
     page: (page: number) => `Annual Report 2023 · page ${page}`,
+    refusalTitle: "Not found in the documents",
     errorTitle: "This question could not be answered",
     failed:
       "The answer could not be loaded. Check your connection and try again.",
@@ -46,6 +47,7 @@ export const interfaceText = {
     searching: "جارٍ البحث في المستندات",
     answering: "جارٍ كتابة الإجابة",
     page: (page: number) => `التقرير السنوي 2023 · صفحة ${page}`,
+    refusalTitle: "لم يُعثر على الإجابة في المستندات",
     errorTitle: "تعذّرت الإجابة عن هذا السؤال",
     failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",
     signInHeading: "تسجيل الدخول",
@@ -141,6 +143,19 @@ export const pages: PageUnderTest[] = [
           await ask(page, language, questions.longTitle);
           await expect(conversation(page).getByText("112")).toBeVisible();
           await expect(conversation(page).getByRole("status")).toBeHidden();
+        },
+      },
+      {
+        name: "a refusal",
+        reach: async (page, language) => {
+          await ask(
+            page,
+            language,
+            language === "ar"
+              ? questions.unsupportedArabic
+              : questions.unsupported
+          );
+          await expect(conversation(page).getByRole("note")).toBeVisible();
         },
       },
       {

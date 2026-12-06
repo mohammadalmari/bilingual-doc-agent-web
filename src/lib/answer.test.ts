@@ -69,6 +69,7 @@ describe("applyEvent", () => {
       {
         event: "final",
         data: {
+          refusal: false,
           answer: "Leakage fell.",
           sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
           citations: [p1],
@@ -90,6 +91,7 @@ describe("applyEvent", () => {
     const answer = after({
       event: "final",
       data: {
+        refusal: false,
         answer: "Leakage fell. The network grew.",
         sentences: [
           { text: "Leakage fell.", handles: ["P1", "P2"] },
@@ -116,6 +118,7 @@ describe("applyEvent", () => {
     const answer = after({
       event: "final",
       data: {
+        refusal: false,
         answer: "Leakage fell.",
         sentences: [{ text: "Leakage fell.", handles: ["P9"] }],
         citations: [p1],
@@ -132,12 +135,40 @@ describe("applyEvent", () => {
   it("shows a final answer that has no sentences as its text", () => {
     const answer = after({
       event: "final",
-      data: { answer: "No answer.", sentences: [], citations: [], usage: null },
+      data: {
+        refusal: false,
+        answer: "No answer.",
+        sentences: [],
+        citations: [],
+        usage: null,
+      },
     });
 
     expect(answer).toEqual({
       phase: "final",
       parts: [{ type: "text", text: "No answer." }],
+    });
+  });
+
+  it("replaces what was streamed, chips and all, with a refusal", () => {
+    const answer = after(
+      token("Leakage will reach zero."),
+      { event: "citation", data: p1 },
+      {
+        event: "final",
+        data: {
+          refusal: true,
+          answer: "The documents do not contain an answer to this question.",
+          sentences: [],
+          citations: [],
+          usage: null,
+        },
+      }
+    );
+
+    expect(answer).toEqual({
+      phase: "refusal",
+      message: "The documents do not contain an answer to this question.",
     });
   });
 
@@ -159,7 +190,26 @@ describe("applyEvent", () => {
       "final",
       after({
         event: "final",
-        data: { answer: "Done.", sentences: [], citations: [], usage: null },
+        data: {
+          refusal: false,
+          answer: "Done.",
+          sentences: [],
+          citations: [],
+          usage: null,
+        },
+      }),
+    ],
+    [
+      "a refusal",
+      after({
+        event: "final",
+        data: {
+          refusal: true,
+          answer: "Not in the documents.",
+          sentences: [],
+          citations: [],
+          usage: null,
+        },
       }),
     ],
     ["error", after({ event: "error", data: { message: "No." } })],

@@ -11,6 +11,8 @@ export type AnswerPart =
  *   far and may still be withdrawn.
  * - `final`: the complete answer. Only this is an answer a person can rely
  *   on (ADR 2).
+ * - `refusal`: the documents do not contain the answer. The message is the
+ *   API's, in the language of the question.
  * - `error`: the API said the question could not be answered. Its message
  *   is safe to show.
  * - `failed`: the stream itself broke: no connection, or it ended without a
@@ -19,6 +21,7 @@ export type AnswerPart =
 export type Answer =
   | { phase: "streaming"; step: string | null; parts: AnswerPart[] }
   | { phase: "final"; parts: AnswerPart[] }
+  | { phase: "refusal"; message: string }
   | { phase: "error"; message: string }
   | { phase: "failed" };
 
@@ -54,6 +57,11 @@ export function applyEvent(answer: Answer, event: AnswerEvent): Answer {
         parts: [...answer.parts, { type: "citation", citation: event.data }],
       };
     case "final":
+      // A refusal replaces what was streamed and its chips too: an answer
+      // that was retried and still not cited is refused (ADR 2).
+      if (event.data.refusal) {
+        return { phase: "refusal", message: event.data.answer };
+      }
       // Replaces everything streamed: a sentence whose citations did not
       // hold was streamed and is not in `final`.
       return { phase: "final", parts: finalParts(event.data) };
