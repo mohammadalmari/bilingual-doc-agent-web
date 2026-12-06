@@ -79,6 +79,7 @@ export function answer(sentences: RecordedSentence[]): AnswerEvent[] {
     {
       event: "final",
       data: {
+        refusal: false,
         answer: kept.map((sentence) => sentence.text).join(" "),
         sentences: kept.map((sentence) => ({
           text: sentence.text,
@@ -86,6 +87,37 @@ export function answer(sentences: RecordedSentence[]): AnswerEvent[] {
         })),
         citations: [...cited.values()],
         usage: { input_tokens: 1700, output_tokens: 160 },
+      },
+    },
+  ];
+}
+
+/**
+ * A refusal. With nothing streamed first it is the API's first layer: no
+ * passage was close enough, and the model was not asked. With a sentence
+ * streamed first, it is the answer the API retried and still could not
+ * cite.
+ */
+export function refusal(
+  message: string,
+  streamedFirst?: RecordedSentence
+): AnswerEvent[] {
+  return [
+    { event: "status", data: { step: "searching" } },
+    ...(streamedFirst
+      ? ([
+          { event: "status", data: { step: "answering" } },
+          ...streamed(streamedFirst, true),
+        ] satisfies AnswerEvent[])
+      : []),
+    {
+      event: "final",
+      data: {
+        refusal: true,
+        answer: message,
+        sentences: [],
+        citations: [],
+        usage: null,
       },
     },
   ];
@@ -105,9 +137,12 @@ export function failure(message: string, streamedFirst = ""): AnswerEvent[] {
   ];
 }
 
-// The API's own two messages (`app/answering/service.py`).
-export const NO_SUPPORTED_ANSWER =
-  "No answer could be supported by the documents.";
+// The API's own messages: its error (`app/answering/service.py`) and its
+// refusal in each language (`app/answering/refusal.py`).
+export const REFUSED = {
+  en: "The documents do not contain an answer to this question.",
+  ar: "لا تحتوي الوثائق على إجابة عن هذا السؤال.",
+} as const;
 export const FAILED = "Something went wrong while answering. Please try again.";
 
 export const markup = {
@@ -122,6 +157,8 @@ export const questions = {
   twoLines: "What does the report\nsay about leakage?",
   withdrawn: "Which sentence is withdrawn?",
   unsupported: "What is the population of Mars?",
+  unsupportedArabic: "كم عدد سكان المريخ؟",
+  refusedAfterStreaming: "How much will leakage fall by 2030?",
   failsMidway: "What fails after it starts?",
   markup: "What if the answer contains markup?",
   cutOff: "What if the stream stops?",
@@ -178,7 +215,19 @@ const recordings: Record<string, Recording> = {
   [questions.unsupported]: {
     kind: "stream",
     holdBeforeLast: true,
-    events: failure(NO_SUPPORTED_ANSWER),
+    events: refusal(REFUSED.en),
+  },
+  [questions.unsupportedArabic]: {
+    kind: "stream",
+    events: refusal(REFUSED.ar),
+  },
+  [questions.refusedAfterStreaming]: {
+    kind: "stream",
+    holdBeforeLast: true,
+    events: refusal(REFUSED.en, {
+      text: sentences.withdrawn,
+      cites: [citation("P1", 9)],
+    }),
   },
   [questions.failsMidway]: {
     kind: "stream",

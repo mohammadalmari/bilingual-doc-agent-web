@@ -47,6 +47,9 @@ export type CitationEvent = { event: "citation"; data: Citation };
 export type FinalEvent = {
   event: "final";
   data: {
+    // True when the documents do not contain the answer. `answer` then says
+    // so, in the language of the question, and there are no citations.
+    refusal: boolean;
     answer: string;
     sentences: Sentence[];
     citations: Citation[];
@@ -159,7 +162,8 @@ export function parseAnswerEvent(
     case "citation":
       return isCitation(parsed) ? { event, data: shownCitation(parsed) } : null;
     case "final":
-      return typeof parsed.answer === "string" &&
+      return typeof parsed.refusal === "boolean" &&
+        typeof parsed.answer === "string" &&
         Array.isArray(parsed.sentences) &&
         parsed.sentences.every(isSentence) &&
         Array.isArray(parsed.citations) &&
@@ -168,6 +172,7 @@ export function parseAnswerEvent(
         ? {
             event,
             data: {
+              refusal: parsed.refusal,
               answer: shown(parsed.answer),
               sentences: parsed.sentences.map(({ text, handles }) => ({
                 text: shown(text),
