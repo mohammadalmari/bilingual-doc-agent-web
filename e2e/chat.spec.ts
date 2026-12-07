@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 import {
   FAILED,
   markup,
-  NO_SUPPORTED_ANSWER,
   OVERRIDE,
   questions,
+  REFUSED,
   sentences,
 } from "./mocks.ts";
 import { ask, conversation, interfaceText, languages } from "./pages.ts";
@@ -80,6 +80,22 @@ for (const language of languages) {
       await expect(conversation(page).getByText(text.page(4))).toBeVisible();
     });
 
+    test("a refusal replaces the text already streamed, and its chips", async ({
+      page,
+    }) => {
+      await ask(page, language, questions.refusedAfterStreaming);
+
+      const withdrawn = conversation(page).getByText(sentences.withdrawn);
+      const chip = conversation(page).getByText(text.page(9));
+      await expect(withdrawn).toBeVisible();
+      await expect(chip).toBeVisible();
+      const refusal = conversation(page).getByRole("note");
+      await expect(refusal).toContainText(text.refusalTitle);
+      await expect(refusal).toContainText(REFUSED.en);
+      await expect(withdrawn).toBeHidden();
+      await expect(chip).toBeHidden();
+    });
+
     test("an error shows its message in place of the text streamed before it", async ({
       page,
     }) => {
@@ -118,7 +134,7 @@ for (const language of languages) {
   });
 }
 
-test("a question the documents cannot answer shows the API's message", async ({
+test("a refusal is told apart from an answer and from an error", async ({
   page,
 }) => {
   await page.goto("/en");
@@ -128,11 +144,31 @@ test("a question the documents cannot answer shows the API's message", async ({
   await expect(conversation(page).getByRole("status")).toHaveText(
     interfaceText.en.searching
   );
-  await expect(conversation(page).getByRole("alert")).toContainText(
-    NO_SUPPORTED_ANSWER
-  );
+  const refusal = conversation(page).getByRole("note");
+  await expect(refusal).toContainText(interfaceText.en.refusalTitle);
+  await expect(refusal).toContainText(REFUSED.en);
   await expect(conversation(page).getByRole("status")).toBeHidden();
+  await expect(conversation(page).getByRole("alert")).toHaveCount(0);
+  // An answer is a paragraph of its own; the only one here is the question.
+  await expect(conversation(page).getByRole("paragraph")).toHaveCount(1);
 });
+
+for (const [language, question, refused, direction] of [
+  ["en", questions.unsupportedArabic, REFUSED.ar, "rtl"],
+  ["ar", questions.unsupported, REFUSED.en, "ltr"],
+] as const) {
+  test(`a refusal is in the question's language and reads in its direction, in the ${language} interface`, async ({
+    page,
+  }) => {
+    await page.goto(`/${language}`);
+
+    await ask(page, language, question);
+
+    const refusal = conversation(page).getByRole("note");
+    await expect(refusal).toContainText(interfaceText[language].refusalTitle);
+    await expect(refusal.getByText(refused)).toHaveCSS("direction", direction);
+  });
+}
 
 test("an English answer in the Arabic interface reads left to right", async ({
   page,

@@ -107,6 +107,15 @@ as it comes, then replaces all of it with the complete answer.
 - **A `final` event replaces everything streamed** (`src/lib/answer.ts`). A
   sentence whose citations did not hold is streamed and then left out of
   `final` (ADR 2), so only the final answer is one a person can rely on.
+- **A refusal replaces it too** (`refusal` in `final`; `src/lib/answer.ts`):
+  the documents do not contain the answer. Streamed text and its chips go:
+  the API refuses an answer it retried and still could not cite after its
+  sentences were streamed (ADR 2). The refusal is shown as the API wrote it,
+  in the language of the question, in a box titled in the interface language
+  (`src/components/chat/answer-view.tsx`). It is a note, not an alert:
+  nothing went wrong, and the conversation already reads it out. Rejected:
+  showing it as an ordinary answer, which a person could take for one, or as
+  an error, which it is not.
 - **An `error` event replaces it too.** Its message is shown as sent, in the
   language the API wrote it in. Text streamed before an error is not an
   answer and is removed.
@@ -121,9 +130,8 @@ as it comes, then replaces all of it with the complete answer.
 - **Everything from the API is rendered as text.** Nothing from a document or
   the model is turned into markup.
 
-Limits: a chip cannot be clicked yet and does not show the page label; a
-refusal is not told apart from an error; one question is independent of the
-last, and the conversation is gone on reload.
+Limits: a chip cannot be clicked yet and does not show the page label; one
+question is independent of the last, and the conversation is gone on reload.
 
 ## Language and direction
 
