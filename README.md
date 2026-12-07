@@ -63,8 +63,10 @@ src/
                      the chat, and sign-in/
     actions/         Server Actions: signing in and out
     api/questions/   the endpoint the browser asks; it forwards to the API
+    api/documents/   a document's file for the citation panel, from the API
   components/
-    chat/            the chat: the question box, an answer, a citation chip
+    chat/            the chat: the question box, an answer, a citation chip,
+                     the citation panel and its PDF viewer
     language-switch.tsx
                      the link to the other interface language
     sign-in-form.tsx, sign-out-button.tsx
@@ -72,7 +74,8 @@ src/
     ui/              shadcn/ui components, added by its CLI
   lib/               the stream contract and its parsing, the interface texts
                      and languages, number isolation, the API's address,
-                     the demo login's settings and session
+                     the demo login's settings and session, how a citation's
+                     title and page are named, documents' ids and addresses
   test/              setup for the unit tests
   instrumentation.ts stops a production server that lacks its settings
   proxy.ts           sends `/` to the browser's interface language, and a
@@ -87,8 +90,10 @@ A person types a question; the page posts it to this app's own
 back as it arrives. The answer is a stream of events; the page shows each one
 as it comes, then replaces all of it with the complete answer.
 
-- **The browser talks only to this app** (ADR 5). `src/app/api/questions/route.ts`
-  is the only code that calls the API, and `src/lib/api.ts`, which reads
+- **The browser talks only to this app** (ADR 5). Two Route Handlers are the
+  only code that calls the API, `src/app/api/questions/route.ts` and
+  `src/app/api/documents/[id]/file/route.ts` (see "Citations and the
+  panel"), and `src/lib/api.ts`, which reads
   `API_URL`, cannot be imported by a client component: it is marked
   `server-only`, so doing so fails the build. Rejected: calling the API from
   the browser, which would put its address in the page and need it open to
@@ -125,14 +130,75 @@ as it comes, then replaces all of it with the complete answer.
   own 3-minute limit on a stream.
 - **A citation chip shows the document's title and the page**
   (`src/components/chat/citation-chip.tsx`): the title in the interface
-  language when the document has one, and the physical page the locator
-  identifies. While streaming, a chip appears where its `citation` event
+  language when the document has one, and the page as "Citations and the
+  panel" says. While streaming, a chip appears where its `citation` event
   arrived; in the final answer, after the sentence it belongs to.
 - **Everything from the API is rendered as text.** Nothing from a document or
   the model is turned into markup.
 
-Limits: a chip cannot be clicked yet and does not show the page label; one
-question is independent of the last, and the conversation is gone on reload.
+Limits: one question is independent of the last, and the conversation is
+gone on reload.
+
+## Citations and the panel
+
+A citation chip names the document and the page. Hovering it, or moving to it
+with the keyboard, previews the cited passage; pressing it opens a side panel
+with the PDF at the cited page, scrolled there and fitted to the panel's
+width.
+
+- **The page is named as a person would quote it** (`pageName` in
+  `src/lib/citation.ts`): the page label the document prints, with the
+  physical page beside it, as in `page iv (page 4 of the file)` and
+  `صفحة iv (الصفحة 4 من الملف)`. A label that is the physical page's own
+  number, in Western or Arabic-Indic digits (`12`, `١٢`), adds nothing and is
+  left out. The viewer goes to the physical page: a label is shown, never
+  used to find a page.
+- **The preview is the citation's own snippet**, so hovering asks for
+  nothing. It is also the chip's accessible description, so a screen reader
+  hears it too. It takes its direction from its text.
+- **The title is the one in the interface language** when the document has
+  one, else the other, else the document's id (`shownTitle` in
+  `src/lib/citation.ts`), marked with the language it is in.
+- **The file comes through this app** (ADR 5):
+  `src/app/api/documents/[id]/file/route.ts` checks the session (the proxy
+  leaves `/api/` alone), accepts only an id the manifest's own rule allows
+  (`isDocumentId` in `src/lib/document.ts`), and sends the API the id, one
+  byte range and the service credential: nothing of the visitor's. It passes
+  back only a PDF; a spreadsheet's file is answered as not found, since the
+  panel shows sheets as rows (ticket 30). Rejected: framing the API's own
+  file address, which needs the API exposed and which its
+  `X-Frame-Options: DENY` refuses anyway.
+- **The PDF is read a range at a time** (`src/components/chat/pdf-viewer.tsx`):
+  64 KiB to start, then the parts the pages in view need. Opening a 2.2 MB
+  World Bank report at its third page, then scrolling a long way down, took
+  20 ranges (about 1.3 MB), counted in the dev server's log.
+  The ranges are asked for by the panel and handed to pdf.js, not asked for
+  by pdf.js from the address: pdf.js uses ranges only when the whole file's
+  response states its length, and Next.js leaves `Content-Length` off every
+  streamed response a Route Handler sends. The first version gave pdf.js the
+  address, and it read every file whole.
+- **pdf.js's own viewer** (`pdfjs-dist`), with nothing in the PDF that runs or
+  reacts: annotations (links, forms), the editing tools and XFA are off. Its
+  text can be selected. **No passage highlighting**: the panel shows the
+  page, not where on it the passage is.
+- **The panel takes its direction from the page**
+  (`src/components/chat/citation-panel.tsx`): it opens at the end of the line,
+  the right in English and the left in Arabic, and its heading reads in the
+  interface's direction. The PDF's pages are laid out left to right in both:
+  a document's layout is its own.
+- **Closing the panel returns focus to the chip that opened it**, or to the
+  question box when the final answer has replaced the streamed one, and that
+  chip with it.
+- **A session that has ended sends the visitor to sign in**, as a question
+  does, rather than saying the document could not be loaded: trying again
+  would fail the same way.
+
+Limits: pdf.js ships character maps and standard-font data separately, and
+neither is served. A PDF that needs them (CJK text, standard fonts it does not
+embed) is drawn with the browser's fonts, or its text may be missing. The one
+Arabic World Bank report tried needed neither. A link inside a PDF cannot be
+followed. A refusal that replaces an answer while one of its citations is
+open leaves the panel showing it until it is closed.
 
 ## Language and direction
 
@@ -290,6 +356,8 @@ one.
 - [Next.js](https://nextjs.org) 16 (App Router, Turbopack, `cacheComponents`)
 - [Tailwind CSS](https://tailwindcss.com) 4 and [shadcn/ui](https://ui.shadcn.com)
 - TypeScript, ESLint 9 (flat config in `eslint.config.mjs`)
+- [pdf.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`) for the citation
+  panel's viewer
 
 This Next.js version has breaking changes compared with older releases. Check
 the bundled docs in `node_modules/next/dist/docs/` before relying on older
@@ -319,7 +387,9 @@ Two levels, and no test needs the real API, a model or a database.
 
 The API is replaced by a stand-in, `e2e/fake-api.mts`, a small server that
 Playwright starts beside the app and that answers with the recorded streams in
-`e2e/mocks.ts`. The app is pointed at it by `API_URL`, the setting that points
+`e2e/mocks.ts`, and with PDFs for the citation panel made in
+`e2e/documents.ts`: each page says which page it is, so a test can see which
+one is shown. The app is pointed at it by `API_URL`, the setting that points
 it at the real API, so the forwarding is in every test. Playwright's
 `page.route` is not used for this: it only sees what the browser sends, and
 the browser never calls the API.
@@ -330,7 +400,9 @@ the browser never calls the API.
   last event.
 - The stand-in refuses a request that carries a cookie, so a test fails if the
   app starts passing the visitor's on, and one without the service credential,
-  so every chat test fails if the app stops sending it.
+  so every chat test fails if the app stops sending it. It also refuses a
+  document id the manifest could not hold, so a test of an address typed by
+  hand fails if the app passes one on.
 - The app is started with the test settings in `e2e/settings.ts`. A setup step
   (`e2e/sign-in.setup.ts`) signs in once through the sign-in page and keeps the
   session for the other tests; a test that must start signed out says so with

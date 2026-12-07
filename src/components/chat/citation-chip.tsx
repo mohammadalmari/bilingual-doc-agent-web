@@ -1,47 +1,81 @@
+"use client";
+
+import { useId } from "react";
+
+import { pageName, shownTitle } from "@/lib/citation";
 import { directionOf, type InterfaceLanguage } from "@/lib/interface-language";
 import type { Citation } from "@/lib/stream-contract";
+import { cn } from "@/lib/utils";
 
-import { Badge } from "@/components/ui/badge";
+import { badgeVariants } from "@/components/ui/badge";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 /**
- * A citation inside an answer: the document's title and the page.
- *
- * The page is the physical page, the one the locator identifies. The page
- * label the document prints is not shown here yet.
+ * A citation inside an answer: the document's title and the page, with the
+ * page label beside it when the document prints one. Pressing it opens the
+ * document at that page; hovering or focusing it previews the cited
+ * passage, from the citation itself, with no request.
  */
 export function CitationChip({
   citation,
   language,
-  pageText,
+  text,
+  onOpen,
 }: {
   citation: Citation;
   language: InterfaceLanguage;
-  // The dictionary's entry, with `{page}` where the number goes.
-  pageText: string;
+  // The dictionary's entries, with `{page}` and `{label}` where they go.
+  text: { page: string; pageWithLabel: string };
+  // `opener` is this chip: focus goes back to it when the panel closes.
+  onOpen: (citation: Citation, opener: HTMLElement) => void;
 }) {
-  const { en, ar } = citation.document_title;
-  const title =
-    (language === "ar" ? (ar ?? en) : (en ?? ar)) ?? citation.document_id;
-  // Which of the two was shown: a screen reader picks its voice from it.
-  const titleLanguage = title === ar ? "ar" : title === en ? "en" : undefined;
+  const title = shownTitle(citation, language);
+  const snippetId = useId();
+  const snippet = citation.snippet.trim();
 
   return (
-    // `dir` isolates the chip, so it keeps its place and its own order
-    // inside a sentence that runs the other way.
-    <Badge
-      variant="secondary"
-      dir={directionOf(language)}
-      // Its margins count against the line: a long title is cut short
-      // rather than pushing the page sideways.
-      className="mx-1 max-w-[calc(100%-0.5rem)] align-middle"
-    >
-      {/* A title takes its direction from itself: it may be in either
-          language whatever the interface is in. */}
-      <bdi lang={titleLanguage} className="truncate">
-        {title}
-      </bdi>
-      {" · "}
-      <span>{pageText.replace("{page}", String(citation.locator.page))}</span>
-    </Badge>
+    <Tooltip>
+      <TooltipTrigger
+        render={<button type="button" />}
+        // `dir` isolates the chip, so it keeps its place and its own order
+        // inside a sentence that runs the other way.
+        dir={directionOf(language)}
+        aria-haspopup="dialog"
+        // The preview, for a screen reader too.
+        aria-describedby={snippet === "" ? undefined : snippetId}
+        onClick={(event) => onOpen(citation, event.currentTarget)}
+        className={cn(
+          badgeVariants({ variant: "secondary" }),
+          // Its margins count against the line: a long title is cut short
+          // rather than pushing the page sideways.
+          "mx-1 max-w-[calc(100%-0.5rem)] cursor-pointer align-middle hover:bg-secondary/80"
+        )}
+      >
+        {/* A title takes its direction from itself: it may be in either
+            language whatever the interface is in. */}
+        <bdi lang={title.language} className="truncate">
+          {title.text}
+        </bdi>
+        {" · "}
+        <span>{pageName(citation.locator, text)}</span>
+      </TooltipTrigger>
+      {snippet !== "" && (
+        <>
+          <span id={snippetId} hidden>
+            {snippet}
+          </span>
+          <TooltipContent className="max-w-sm">
+            {/* The passage is in its document's language. */}
+            <p dir="auto" className="whitespace-normal">
+              {snippet}
+            </p>
+          </TooltipContent>
+        </>
+      )}
+    </Tooltip>
   );
 }

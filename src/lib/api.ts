@@ -8,9 +8,10 @@ import "server-only";
  * Read on each request, not when the module loads, so one build serves any
  * environment.
  *
- * Null when `API_URL` is missing or is not an http(s) address.
+ * Each address is null when `API_URL` is missing or is not an http(s)
+ * address.
  */
-export function questionsAddress(): URL | null {
+function apiAddress(path: string): URL | null {
   const configured = process.env.API_URL;
   if (!configured) {
     return null;
@@ -26,5 +27,17 @@ export function questionsAddress(): URL | null {
   if (base.protocol !== "http:" && base.protocol !== "https:") {
     return null;
   }
-  return new URL("questions", base);
+  return new URL(path, base);
+}
+
+export function questionsAddress(): URL | null {
+  return apiAddress("questions");
+}
+
+/**
+ * The original file of a document. `documentId` must already have passed
+ * `isDocumentId`: it is encoded here, but only an id is ever put in a path.
+ */
+export function documentFileAddress(documentId: string): URL | null {
+  return apiAddress(`documents/${encodeURIComponent(documentId)}/file`);
 }

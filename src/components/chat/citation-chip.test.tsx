@@ -1,38 +1,70 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
+import type { InterfaceLanguage } from "@/lib/interface-language";
 import type { Citation } from "@/lib/stream-contract";
 
 import { CitationChip } from "@/components/chat/citation-chip";
 
-function citation(title: Citation["document_title"]): Citation {
+function citation(
+  title: Citation["document_title"],
+  pageLabel: string | null = null,
+  snippet = "Leakage fell to 18 percent."
+): Citation {
   return {
     handle: "P1",
     document_id: "annual-report-2023",
     document_title: title,
-    locator: { type: "page", page: 4, page_label: "iv" },
-    snippet: "",
+    locator: { type: "page", page: 4, page_label: pageLabel },
+    snippet,
   };
 }
 
 const both = { en: "Annual Report 2023", ar: "التقرير السنوي 2023" };
 
+const texts = {
+  en: { page: "page {page}", pageWithLabel: "page {label} (file page {page})" },
+  ar: { page: "صفحة {page}", pageWithLabel: "صفحة {label} (ملف {page})" },
+} as const;
+
+function show(
+  cited: Citation,
+  language: InterfaceLanguage = "en",
+  onOpen: (citation: Citation, opener: HTMLElement) => void = () => {}
+) {
+  return render(
+    <CitationChip
+      citation={cited}
+      language={language}
+      text={texts[language]}
+      onOpen={onOpen}
+    />
+  );
+}
+
 describe("CitationChip", () => {
   it.each([
-    ["English", "en", "page {page}", "Annual Report 2023 · page 4"],
-    ["Arabic", "ar", "صفحة {page}", "التقرير السنوي 2023 · صفحة 4"],
+    ["English", "en", "Annual Report 2023 · page 4"],
+    ["Arabic", "ar", "التقرير السنوي 2023 · صفحة 4"],
   ] as const)(
     "shows the title and the page in an %s interface",
-    (_name, language, pageText, shown) => {
-      const { container } = render(
-        <CitationChip
-          citation={citation(both)}
-          language={language}
-          pageText={pageText}
-        />
-      );
+    (_name, language, shown) => {
+      show(citation(both), language);
 
-      expect(container).toHaveTextContent(shown);
+      expect(screen.getByRole("button")).toHaveTextContent(shown);
+    }
+  );
+
+  it.each([
+    ["English", "en", "Annual Report 2023 · page iv (file page 4)"],
+    ["Arabic", "ar", "التقرير السنوي 2023 · صفحة iv (ملف 4)"],
+  ] as const)(
+    "shows the page label beside the page in an %s interface",
+    (_name, language, shown) => {
+      show(citation(both, "iv"), language);
+
+      expect(screen.getByRole("button")).toHaveTextContent(shown);
     }
   );
 
@@ -52,28 +84,16 @@ describe("CitationChip", () => {
   ] as const)(
     "shows the title the document has when it has %s",
     (_name, language, title, shown) => {
-      render(
-        <CitationChip
-          citation={citation(title)}
-          language={language}
-          pageText="{page}"
-        />
-      );
+      show(citation(title), language);
 
       expect(screen.getByText(shown)).toBeInTheDocument();
     }
   );
 
   it("is laid out in the interface's direction, whatever the title's", () => {
-    const { container } = render(
-      <CitationChip
-        citation={citation({ en: both.en, ar: null })}
-        language="ar"
-        pageText="صفحة {page}"
-      />
-    );
+    show(citation({ en: both.en, ar: null }), "ar");
 
-    expect(container.firstElementChild).toHaveAttribute("dir", "rtl");
+    expect(screen.getByRole("button")).toHaveAttribute("dir", "rtl");
   });
 
   it.each([
@@ -95,16 +115,47 @@ describe("CitationChip", () => {
   ] as const)(
     "says which language the title is in, for %s",
     (_name, language, title, shown, spoken) => {
-      render(
-        <CitationChip
-          citation={citation(title)}
-          language={language}
-          pageText="{page}"
-        />
-      );
+      show(citation(title), language);
 
       // A screen reader picks its voice from this.
       expect(screen.getByText(shown)).toHaveAttribute("lang", spoken);
     }
   );
+
+  it("opens the citation it shows when pressed", async () => {
+    const onOpen = vi.fn();
+    const cited = citation(both, "iv");
+    show(cited, "en", onOpen);
+
+    await userEvent.click(screen.getByRole("button"));
+
+    expect(onOpen).toHaveBeenCalledWith(cited, screen.getByRole("button"));
+  });
+
+  it("previews the cited passage when hovered", async () => {
+    show(citation(both, null, "انخفض التسرب إلى 18 بالمئة."), "en");
+
+    await userEvent.hover(screen.getByRole("button"));
+
+    // In the passage's own direction, not the interface's.
+    expect(
+      await screen.findByText("انخفض التسرب إلى 18 بالمئة.", {
+        selector: "[data-slot=tooltip-content] *",
+      })
+    ).toHaveAttribute("dir", "auto");
+  });
+
+  it("gives a screen reader the passage as the chip's description", () => {
+    show(citation(both, null, "Leakage fell to 18 percent."));
+
+    expect(screen.getByRole("button")).toHaveAccessibleDescription(
+      "Leakage fell to 18 percent."
+    );
+  });
+
+  it("describes nothing when the citation's passage is blank", () => {
+    show(citation(both, null, "  "));
+
+    expect(screen.getByRole("button")).not.toHaveAttribute("aria-describedby");
+  });
 });

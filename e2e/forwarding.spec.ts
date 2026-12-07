@@ -4,9 +4,10 @@
  */
 import { expect, test } from "@playwright/test";
 
+import { spreadsheetId } from "./documents.ts";
 import { questions } from "./mocks.ts";
 import { ask, conversation, interfaceText } from "./pages.ts";
-import { serviceToken } from "./settings.ts";
+import { serviceToken, signedOut } from "./settings.ts";
 
 test("a question is answered with the API's events, as a stream", async ({
   request,
@@ -123,4 +124,84 @@ test("the service credential is never sent to the browser", async ({
   const sent = await Promise.all(bodies);
   expect(sent.length).toBeGreaterThan(3);
   expect(sent.filter((body) => body.includes(serviceToken))).toEqual([]);
+});
+
+test.describe("a document's file", () => {
+  const address = "/api/documents/annual-report-2023/file";
+
+  test("is a PDF fetched through this app", async ({ request }) => {
+    const response = await request.get(address);
+
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toBe("application/pdf");
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    expect((await response.body()).subarray(0, 5).toString()).toBe("%PDF-");
+  });
+
+  test("is sent a range at a time, as a viewer asks for it", async ({
+    request,
+  }) => {
+    const response = await request.get(address, {
+      headers: { Range: "bytes=0-7" },
+    });
+
+    expect(response.status()).toBe(206);
+    expect(response.headers()["content-range"]).toMatch(/^bytes 0-7\/\d+$/);
+    expect((await response.body()).toString()).toBe("%PDF-1.4");
+  });
+
+  test("is refused a range past its end", async ({ request }) => {
+    const response = await request.get(address, {
+      headers: { Range: "bytes=999999999-" },
+    });
+
+    expect(response.status()).toBe(416);
+    expect(response.headers()["content-range"]).toMatch(/^bytes \*\/\d+$/);
+  });
+
+  test.describe("for a visitor who has not signed in", () => {
+    test.use({ storageState: signedOut });
+
+    test("is refused", async ({ request }) => {
+      const response = await request.get(address);
+
+      expect(response.status()).toBe(401);
+      expect(response.headers()["content-type"]).not.toContain("pdf");
+    });
+  });
+
+  for (const [name, id] of [
+    ["a parent folder", "..%2F..%2Fetc%2Fpasswd"],
+    ["an id in capitals", "Annual-Report-2023"],
+  ] as const) {
+    test(`is not found for ${name}, before the API is asked`, async ({
+      request,
+    }) => {
+      const response = await request.get(`/api/documents/${id}/file`);
+
+      // The stand-in refuses such an id with a 400, which would come back
+      // as a 502.
+      expect(response.status()).toBe(404);
+    });
+  }
+
+  test("is not sent when the document is a spreadsheet", async ({
+    request,
+  }) => {
+    const response = await request.get(`/api/documents/${spreadsheetId}/file`);
+
+    expect(response.status()).toBe(404);
+    expect(response.headers()["content-type"]).not.toContain("spreadsheet");
+  });
+
+  test("is not found when the API has no such document", async ({
+    request,
+  }) => {
+    const response = await request.get("/api/documents/missing-report/file");
+
+    expect(response.status()).toBe(404);
+    const body = await response.text();
+    expect(body).not.toContain("127.0.0.1");
+    expect(body).not.toContain("8099");
+  });
 });

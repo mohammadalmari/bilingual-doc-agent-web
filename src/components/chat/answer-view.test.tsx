@@ -22,13 +22,22 @@ const text: Dictionary["chat"] = {
     other: "Working",
   },
   page: "page {page}",
+  pageWithLabel: "page {label} (page {page} of the file)",
+  citationPanel: { close: "", loading: "", failed: "" },
   refusalTitle: "Not found in the documents",
   errorTitle: "This question could not be answered",
   failed: "The answer could not be loaded.",
 };
 
 function show(answer: Answer) {
-  return render(<AnswerView answer={answer} language="en" text={text} />);
+  return render(
+    <AnswerView
+      answer={answer}
+      language="en"
+      text={text}
+      onOpenCitation={() => {}}
+    />
+  );
 }
 
 const streamed = [{ type: "text", text: "Leakage fell." }] as const;
@@ -68,6 +77,7 @@ describe("AnswerView", () => {
         answer={{ phase: "final", parts: [...streamed] }}
         language="en"
         text={text}
+        onOpenCitation={() => {}}
       />
     );
 

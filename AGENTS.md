@@ -69,11 +69,12 @@ disabled, name it on that line and say why.
   [src/app/globals.css](src/app/globals.css).
 - **Imports** use `@/` for `src/`. ESLint orders them; see
   [eslint.config.mjs](eslint.config.mjs).
-- **The API is called from one place**:
-  [src/app/api/questions/route.ts](src/app/api/questions/route.ts), with the
-  address from [src/lib/api.ts](src/lib/api.ts). A new call to the API is a
-  Route Handler that sends the API only what it needs, never the visitor's
-  headers.
+- **The API is called only from Route Handlers**:
+  [src/app/api/questions/route.ts](src/app/api/questions/route.ts) and
+  [src/app/api/documents/[id]/file/route.ts](src/app/api/documents/[id]/file/route.ts),
+  with the addresses from [src/lib/api.ts](src/lib/api.ts). A new call to the
+  API is a Route Handler that checks the session and sends the API only what
+  it needs, never the visitor's headers.
 - **Interface text** goes in [src/lib/dictionaries.ts](src/lib/dictionaries.ts),
   in both languages, and reaches a client component as a prop.
 - **Generated files** are never edited: `.next/`, `next-env.d.ts`.
