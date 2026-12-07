@@ -1,6 +1,7 @@
 import type { Answer } from "@/lib/answer";
 import type { Dictionary } from "@/lib/dictionaries";
 import type { InterfaceLanguage } from "@/lib/interface-language";
+import type { Citation } from "@/lib/stream-contract";
 
 import { CitationChip } from "@/components/chat/citation-chip";
 import { MessageText } from "@/components/chat/message-text";
@@ -35,10 +36,12 @@ export function AnswerView({
   answer,
   language,
   text,
+  onOpenCitation,
 }: {
   answer: Answer;
   language: InterfaceLanguage;
   text: ChatText;
+  onOpenCitation: (citation: Citation, opener: HTMLElement) => void;
 }) {
   if (answer.phase === "refusal") {
     return (
@@ -103,7 +106,8 @@ export function AnswerView({
                   key={index}
                   citation={part.citation}
                   language={language}
-                  pageText={text.page}
+                  text={text}
+                  onOpen={onOpenCitation}
                 />
               )
             )}

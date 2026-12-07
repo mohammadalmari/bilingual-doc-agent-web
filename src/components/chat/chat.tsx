@@ -9,9 +9,10 @@ import type { Dictionary } from "@/lib/dictionaries";
 import { directionOf, type InterfaceLanguage } from "@/lib/interface-language";
 import { MAX_QUESTION_CHARACTERS } from "@/lib/question";
 import { readServerSentEvents } from "@/lib/server-sent-events";
-import { parseAnswerEvent } from "@/lib/stream-contract";
+import { type Citation, parseAnswerEvent } from "@/lib/stream-contract";
 
 import { AnswerView } from "@/components/chat/answer-view";
+import { CitationPanel } from "@/components/chat/citation-panel";
 import { MessageText } from "@/components/chat/message-text";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -51,6 +52,10 @@ export function Chat({
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
+  // The citation last opened in the panel, kept while it closes.
+  const [cited, setCited] = useState<Citation | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const opener = useRef<HTMLElement | null>(null);
   const nextId = useRef(0);
   const request = useRef<AbortController | null>(null);
   const questionBox = useRef<HTMLTextAreaElement | null>(null);
@@ -154,6 +159,11 @@ export function Chat({
                           answer={exchange.answer}
                           language={language}
                           text={text}
+                          onOpenCitation={(citation, chip) => {
+                            opener.current = chip;
+                            setCited(citation);
+                            setPanelOpen(true);
+                          }}
                         />
                       </MessageContent>
                     </Message>
@@ -232,6 +242,22 @@ export function Chat({
           </InputGroupAddon>
         </InputGroup>
       </form>
+
+      <CitationPanel
+        citation={cited}
+        open={panelOpen}
+        onOpenChange={setPanelOpen}
+        // As when a question finds the session has ended.
+        onSessionEnded={() => router.push(`/${language}/sign-in`)}
+        // Back to the chip that opened it. The final answer replaces a
+        // streamed one, chips and all: then the question box, rather than
+        // nowhere.
+        returnFocus={() =>
+          opener.current?.isConnected ? opener.current : questionBox.current
+        }
+        language={language}
+        text={text}
+      />
     </>
   );
 }

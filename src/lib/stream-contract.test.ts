@@ -126,10 +126,16 @@ describe("parseAnswerEvent", () => {
         JSON.stringify({
           ...citation,
           document_title: { en: dirty, ar: dirty },
+          locator: { type: "page", page: 4, page_label: dirty },
+          snippet: dirty,
         })
       )
     ).toMatchObject({
-      data: { document_title: { en: "Leakage fell.", ar: "Leakage fell." } },
+      data: {
+        document_title: { en: "Leakage fell.", ar: "Leakage fell." },
+        locator: { page_label: "Leakage fell." },
+        snippet: "Leakage fell.",
+      },
     });
     expect(
       parseAnswerEvent(

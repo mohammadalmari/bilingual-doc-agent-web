@@ -7,7 +7,8 @@ import type { InterfaceLanguage } from "@/lib/interface-language";
  * dictionary on the server and hands a client component the entries it
  * needs, so the browser is sent one language, not both.
  *
- * `{page}` in an entry is where the component that shows it puts a number.
+ * `{page}` in an entry is where the component that shows it puts a number,
+ * and `{label}` where it puts a page label.
  */
 export type Dictionary = {
   metadata: { title: string; description: string };
@@ -35,6 +36,8 @@ export type Dictionary = {
     scrollToLatest: string;
     steps: { searching: string; answering: string; other: string };
     page: string;
+    pageWithLabel: string;
+    citationPanel: { close: string; loading: string; failed: string };
     refusalTitle: string;
     errorTitle: string;
     failed: string;
@@ -77,6 +80,12 @@ const dictionaries = {
         other: "Working",
       },
       page: "page {page}",
+      pageWithLabel: "page {label} (page {page} of the file)",
+      citationPanel: {
+        close: "Close the document",
+        loading: "Loading the document",
+        failed: "The document could not be loaded. Close it and try again.",
+      },
       refusalTitle: "Not found in the documents",
       errorTitle: "This question could not be answered",
       failed:
@@ -117,6 +126,12 @@ const dictionaries = {
         other: "جارٍ العمل",
       },
       page: "صفحة {page}",
+      pageWithLabel: "صفحة {label} (الصفحة {page} من الملف)",
+      citationPanel: {
+        close: "إغلاق المستند",
+        loading: "جارٍ تحميل المستند",
+        failed: "تعذّر تحميل المستند. أغلقه ثم حاول مرة أخرى.",
+      },
       refusalTitle: "لم يُعثر على الإجابة في المستندات",
       errorTitle: "تعذّرت الإجابة عن هذا السؤال",
       failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",

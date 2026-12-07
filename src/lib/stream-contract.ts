@@ -124,12 +124,18 @@ function shown(text: string): string {
 
 function shownCitation(citation: Citation): Citation {
   const { en, ar } = citation.document_title;
+  const { page_label } = citation.locator;
   return {
     ...citation,
     document_title: {
       en: en === null ? null : shown(en),
       ar: ar === null ? null : shown(ar),
     },
+    locator: {
+      ...citation.locator,
+      page_label: page_label === null ? null : shown(page_label),
+    },
+    snippet: shown(citation.snippet),
   };
 }
 

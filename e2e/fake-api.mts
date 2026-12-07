@@ -14,6 +14,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
 
+import { documentFiles, spreadsheetId } from "./documents.ts";
 import { recordingFor } from "./mocks.ts";
 
 const PORT = Number(process.env.PORT ?? 8099);
@@ -34,13 +35,62 @@ function refuse(response: ServerResponse, status: number, detail: string) {
   response.end(JSON.stringify({ detail }));
 }
 
+/**
+ * A document's file, as the API serves it: whole, or the one range of
+ * bytes asked for (`Range: bytes=0-99`, `bytes=100-`, `bytes=-100`).
+ */
+function sendFile(
+  response: ServerResponse,
+  documentId: string,
+  range: string | undefined
+) {
+  const bytes = documentFiles[documentId];
+  if (bytes === undefined) {
+    refuse(response, 404, "No document of the corpus has this id");
+    return;
+  }
+  const headers = {
+    "Content-Type":
+      documentId === spreadsheetId
+        ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        : "application/pdf",
+    "Accept-Ranges": "bytes",
+  };
+  const asked = range?.match(/^bytes=(\d*)-(\d*)$/);
+  if (!asked || (asked[1] === "" && asked[2] === "")) {
+    response.writeHead(200, { ...headers, "Content-Length": bytes.length });
+    response.end(bytes);
+    return;
+  }
+  const size = bytes.length;
+  const start =
+    asked[1] === "" ? Math.max(0, size - Number(asked[2])) : Number(asked[1]);
+  const end =
+    asked[1] === "" || asked[2] === ""
+      ? size - 1
+      : Math.min(Number(asked[2]), size - 1);
+  if (start >= size || start > end) {
+    response.writeHead(416, { "Content-Range": `bytes */${size}` });
+    response.end();
+    return;
+  }
+  response.writeHead(206, {
+    ...headers,
+    "Content-Length": end - start + 1,
+    "Content-Range": `bytes ${start}-${end}/${size}`,
+  });
+  response.end(bytes.subarray(start, end + 1));
+}
+
 const server = createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/health") {
     response.writeHead(200, { "Content-Type": "application/json" });
     response.end(JSON.stringify({ status: "ok" }));
     return;
   }
-  if (request.method !== "POST" || request.url !== "/questions") {
+  const file = request.url?.match(/^\/documents\/([^/?]+)\/file$/);
+  const asking = request.method === "POST" && request.url === "/questions";
+  if (!asking && !(request.method === "GET" && file)) {
     refuse(
       response,
       404,
@@ -55,10 +105,20 @@ const server = createServer(async (request, response) => {
     refuse(response, 401, "the service credential is missing or wrong");
     return;
   }
-  // The app sends the API the question and nothing of the visitor's. A
+  // The app sends the API what it asks for and nothing of the visitor's. A
   // test that gives the browser a cookie fails here if that stops.
   if (request.headers.cookie !== undefined) {
     refuse(response, 400, "the visitor's cookie was forwarded");
+    return;
+  }
+  if (file) {
+    // The app passes on only an id the manifest could hold. A test of an
+    // address typed by hand fails here if that stops.
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(file[1])) {
+      refuse(response, 400, `the app passed on the id ${file[1]}`);
+      return;
+    }
+    sendFile(response, file[1], request.headers.range);
     return;
   }
 

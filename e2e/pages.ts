@@ -9,6 +9,7 @@
  */
 import { expect, type Page } from "@playwright/test";
 
+import { pageText } from "./documents.ts";
 import { questions } from "./mocks.ts";
 
 export const languages = ["en", "ar"] as const;
@@ -25,6 +26,10 @@ export const interfaceText = {
     searching: "Searching the documents",
     answering: "Writing the answer",
     page: (page: number) => `Annual Report 2023 · page ${page}`,
+    title: "Annual Report 2023",
+    labelledPage: "page 1 (page 3 of the file)",
+    closeDocument: "Close the document",
+    documentFailed: "The document could not be loaded. Close it and try again.",
     refusalTitle: "Not found in the documents",
     errorTitle: "This question could not be answered",
     failed:
@@ -47,6 +52,10 @@ export const interfaceText = {
     searching: "جارٍ البحث في المستندات",
     answering: "جارٍ كتابة الإجابة",
     page: (page: number) => `التقرير السنوي 2023 · صفحة ${page}`,
+    title: "التقرير السنوي 2023",
+    labelledPage: "صفحة 1 (الصفحة 3 من الملف)",
+    closeDocument: "إغلاق المستند",
+    documentFailed: "تعذّر تحميل المستند. أغلقه ثم حاول مرة أخرى.",
     refusalTitle: "لم يُعثر على الإجابة في المستندات",
     errorTitle: "تعذّرت الإجابة عن هذا السؤال",
     failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",
@@ -79,6 +88,24 @@ export async function signIn(
   await page.getByLabel(text.username).fill(username);
   await page.getByLabel(text.password).fill(password);
   await page.getByRole("button", { name: text.signIn }).click();
+}
+
+/** The chip of the citation whose page has a label (`labelledCitation`). */
+export function labelledChip(page: Page, language: Language) {
+  const text = interfaceText[language];
+  return conversation(page).getByRole("button", {
+    name: `${text.title} · ${text.labelledPage}`,
+  });
+}
+
+/**
+ * Asks the question whose answer cites a labelled page, and opens that
+ * citation in the panel.
+ */
+export async function openLabelledCitation(page: Page, language: Language) {
+  await ask(page, language, questions.labelled);
+  await labelledChip(page, language).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 }
 
 /** The conversation: where questions and answers are shown. */
@@ -143,6 +170,23 @@ export const pages: PageUnderTest[] = [
           await ask(page, language, questions.longTitle);
           await expect(conversation(page).getByText("112")).toBeVisible();
           await expect(conversation(page).getByRole("status")).toBeHidden();
+        },
+      },
+      {
+        name: "a document open at the cited page",
+        reach: async (page, language) => {
+          await openLabelledCitation(page, language);
+          await expect(page.getByText(pageText(3))).toBeInViewport();
+        },
+      },
+      {
+        name: "a document that could not be loaded",
+        reach: async (page, language) => {
+          await ask(page, language, questions.missingDocument);
+          await conversation(page).getByRole("button").click();
+          await expect(
+            page.getByRole("dialog").getByRole("alert")
+          ).toBeVisible();
         },
       },
       {

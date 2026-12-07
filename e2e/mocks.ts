@@ -43,6 +43,24 @@ export function citation(
   };
 }
 
+/**
+ * A citation whose document prints its own page numbers: the cited page,
+ * the file's third, is labelled `1`. Its passage is what a hover shows.
+ */
+export const labelledCitation: Citation = {
+  handle: "P1",
+  document_id: "annual-report-2023",
+  document_title: { en: "Annual Report 2023", ar: "التقرير السنوي 2023" },
+  locator: { type: "page", page: 3, page_label: "1" },
+  snippet: "Non-revenue water fell to 18 percent of the water produced.",
+};
+
+/** A citation of a document the API has no file for. */
+export const missingCitation: Citation = {
+  ...labelledCitation,
+  document_id: "missing-report",
+};
+
 /** A sentence as the API streams it: word by word, then its citations. */
 function streamed(sentence: RecordedSentence, first: boolean): AnswerEvent[] {
   const words = sentence.text.split(" ");
@@ -166,6 +184,8 @@ export const questions = {
   override: "What if the answer overrides its direction?",
   mixed: "ما نسبة التسرب في Northern Plant؟",
   unavailable: "What if the API is down?",
+  labelled: "What does the report say on its first numbered page?",
+  missingDocument: "What if the cited document is gone?",
 } as const;
 
 // U+202E, right-to-left override: everything after it in the paragraph is
@@ -281,6 +301,14 @@ const recordings: Record<string, Recording> = {
     ]),
   },
   [questions.unavailable]: { kind: "unavailable" },
+  [questions.labelled]: {
+    kind: "stream",
+    events: answer([{ text: sentences.leakage, cites: [labelledCitation] }]),
+  },
+  [questions.missingDocument]: {
+    kind: "stream",
+    events: answer([{ text: sentences.leakage, cites: [missingCitation] }]),
+  },
 };
 
 export function recordingFor(question: string): Recording | undefined {
