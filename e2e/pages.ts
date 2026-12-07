@@ -9,7 +9,7 @@
  */
 import { expect, type Page } from "@playwright/test";
 
-import { pageText } from "./documents.ts";
+import { pageText, tariffSheetName } from "./documents.ts";
 import { questions } from "./mocks.ts";
 
 export const languages = ["en", "ar"] as const;
@@ -28,6 +28,9 @@ export const interfaceText = {
     page: (page: number) => `Annual Report 2023 · page ${page}`,
     title: "Annual Report 2023",
     labelledPage: "page 1 (page 3 of the file)",
+    sheetTitle: "Water Tariffs 2023",
+    sheetRows: "rows 3–6",
+    rowNumber: "Row",
     closeDocument: "Close the document",
     documentFailed: "The document could not be loaded. Close it and try again.",
     refusalTitle: "Not found in the documents",
@@ -54,6 +57,9 @@ export const interfaceText = {
     page: (page: number) => `التقرير السنوي 2023 · صفحة ${page}`,
     title: "التقرير السنوي 2023",
     labelledPage: "صفحة 1 (الصفحة 3 من الملف)",
+    sheetTitle: "تعرفة المياه 2023",
+    sheetRows: "الصفوف 3–6",
+    rowNumber: "الصف",
     closeDocument: "إغلاق المستند",
     documentFailed: "تعذّر تحميل المستند. أغلقه ثم حاول مرة أخرى.",
     refusalTitle: "لم يُعثر على الإجابة في المستندات",
@@ -106,6 +112,21 @@ export async function openLabelledCitation(page: Page, language: Language) {
   await ask(page, language, questions.labelled);
   await labelledChip(page, language).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+}
+
+/** The chip of the citation of a sheet's rows (`sheetCitation`). */
+export function sheetChip(page: Page, language: Language) {
+  const text = interfaceText[language];
+  return conversation(page).getByRole("button", {
+    name: `${text.sheetTitle} · ${tariffSheetName} · ${text.sheetRows}`,
+  });
+}
+
+/** Asks the question whose answer cites a sheet, and opens its rows. */
+export async function openSheetCitation(page: Page, language: Language) {
+  await ask(page, language, questions.sheet);
+  await sheetChip(page, language).click();
+  await expect(page.getByRole("dialog").getByRole("table")).toBeVisible();
 }
 
 /** The conversation: where questions and answers are shown. */
@@ -178,6 +199,10 @@ export const pages: PageUnderTest[] = [
           await openLabelledCitation(page, language);
           await expect(page.getByText(pageText(3))).toBeInViewport();
         },
+      },
+      {
+        name: "a sheet's rows in the panel",
+        reach: openSheetCitation,
       },
       {
         name: "a document that could not be loaded",

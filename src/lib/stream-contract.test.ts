@@ -10,6 +10,14 @@ const citation: Citation = {
   snippet: "Leakage fell",
 };
 
+const sheetCitation: Citation = {
+  handle: "T1",
+  document_id: "water-tariffs-2023",
+  document_title: { en: "Water Tariffs 2023", ar: null },
+  locator: { type: "sheet", sheet: "التعرفة", first_row: 4, last_row: 9 },
+  snippet: "Irbid 0.98",
+};
+
 const final = {
   refusal: false,
   answer: "Leakage fell.",
@@ -23,6 +31,7 @@ describe("parseAnswerEvent", () => {
     ["status", { step: "searching" }],
     ["token", { text: "Leakage" }],
     ["citation", citation],
+    ["citation", sheetCitation],
     ["final", final],
     [
       "final",
@@ -66,12 +75,12 @@ describe("parseAnswerEvent", () => {
       }),
     ],
     [
-      "a citation whose locator is not a page",
+      "a citation whose locator is neither a page nor a sheet",
       "citation",
       JSON.stringify({
         ...citation,
         // A page's fields too, so only its type says it is not one.
-        locator: { type: "sheet", page: 1, page_label: null, rows: [1, 4] },
+        locator: { type: "table", page: 1, page_label: null },
       }),
     ],
     [
@@ -154,6 +163,36 @@ describe("parseAnswerEvent", () => {
         citations: [{ document_title: { en: "Leakage fell.", ar: null } }],
       },
     });
+  });
+
+  it.each([
+    ["with no sheet's name", { sheet: undefined }],
+    ["with a blank sheet's name", { sheet: " " }],
+    ["from row 0", { first_row: 0 }],
+    ["ending before it starts", { first_row: 9, last_row: 4 }],
+    ["from a row that is not whole", { first_row: 4.5 }],
+    ["with rows as text", { last_row: "9" }],
+  ])("skips a sheet citation %s", (_name, change) => {
+    const data = JSON.stringify({
+      ...sheetCitation,
+      locator: { ...sheetCitation.locator, ...change },
+    });
+
+    expect(parseAnswerEvent("citation", data)).toBeNull();
+  });
+
+  it("keeps a sheet's name as sent, since the sheet's rows are asked for by it", () => {
+    const sheet = "Tariffs\u202E";
+
+    expect(
+      parseAnswerEvent(
+        "citation",
+        JSON.stringify({
+          ...sheetCitation,
+          locator: { ...sheetCitation.locator, sheet },
+        })
+      )
+    ).toMatchObject({ data: { locator: { sheet } } });
   });
 
   it.each([

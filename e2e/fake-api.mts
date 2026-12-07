@@ -14,7 +14,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
 
-import { documentFiles, spreadsheetId } from "./documents.ts";
+import { documentFiles, documentSheets, spreadsheetId } from "./documents.ts";
 import { recordingFor } from "./mocks.ts";
 
 const PORT = Number(process.env.PORT ?? 8099);
@@ -82,6 +82,48 @@ function sendFile(
   response.end(bytes.subarray(start, end + 1));
 }
 
+/**
+ * A sheet's rows from `first_row` to `last_row`, as the API answers them:
+ * empty rows left out, 404 for a sheet with no table.
+ */
+function sendRows(
+  response: ServerResponse,
+  documentId: string,
+  sheet: string,
+  query: URLSearchParams
+) {
+  const found = documentSheets[documentId]?.[sheet];
+  if (found === undefined) {
+    refuse(
+      response,
+      404,
+      "The document has no sheet of this name with a table"
+    );
+    return;
+  }
+  const first = Number(query.get("first_row"));
+  const last = Number(query.get("last_row"));
+  if (!(Number.isInteger(first) && first >= 1 && last >= first)) {
+    refuse(response, 422, `the app passed on the rows ${query}`);
+    return;
+  }
+  const rows = Object.entries(found.rows)
+    .map(([row, values]) => ({ source_row: Number(row), values }))
+    .filter(({ source_row }) => source_row >= first && source_row <= last);
+  response.writeHead(200, { "Content-Type": "application/json" });
+  response.end(
+    JSON.stringify({
+      document_id: documentId,
+      sheet,
+      first_row: first,
+      last_row: last,
+      columns: found.columns,
+      rows,
+      truncated: false,
+    })
+  );
+}
+
 const server = createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/health") {
     response.writeHead(200, { "Content-Type": "application/json" });
@@ -89,8 +131,11 @@ const server = createServer(async (request, response) => {
     return;
   }
   const file = request.url?.match(/^\/documents\/([^/?]+)\/file$/);
+  const sheetRows = request.url?.match(
+    /^\/documents\/([^/?]+)\/sheets\/([^/?]+)\/rows\?(.*)$/
+  );
   const asking = request.method === "POST" && request.url === "/questions";
-  if (!asking && !(request.method === "GET" && file)) {
+  if (!asking && !(request.method === "GET" && (file || sheetRows))) {
     refuse(
       response,
       404,
@@ -111,14 +156,28 @@ const server = createServer(async (request, response) => {
     refuse(response, 400, "the visitor's cookie was forwarded");
     return;
   }
+  const documentId = (file ?? sheetRows)?.[1];
+  // The app passes on only an id the manifest could hold. A test of an
+  // address typed by hand fails here if that stops.
+  if (
+    documentId !== undefined &&
+    !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(documentId)
+  ) {
+    refuse(response, 400, `the app passed on the id ${documentId}`);
+    return;
+  }
   if (file) {
-    // The app passes on only an id the manifest could hold. A test of an
-    // address typed by hand fails here if that stops.
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(file[1])) {
-      refuse(response, 400, `the app passed on the id ${file[1]}`);
+    sendFile(response, file[1], request.headers.range);
+    return;
+  }
+  if (sheetRows) {
+    // The app passes on only a name a workbook could give a sheet.
+    const sheet = decodeURIComponent(sheetRows[2]);
+    if (sheet.includes("/")) {
+      refuse(response, 400, `the app passed on the sheet ${sheet}`);
       return;
     }
-    sendFile(response, file[1], request.headers.range);
+    sendRows(response, sheetRows[1], sheet, new URLSearchParams(sheetRows[3]));
     return;
   }
 

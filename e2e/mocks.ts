@@ -9,6 +9,7 @@
  * The `.ts` in the import is for Node, which runs this file as it is.
  */
 import type { AnswerEvent, Citation } from "../src/lib/stream-contract.ts";
+import { spreadsheetId, tariffSheetName } from "./documents.ts";
 
 export type Recording =
   | {
@@ -59,6 +60,29 @@ export const labelledCitation: Citation = {
 export const missingCitation: Citation = {
   ...labelledCitation,
   document_id: "missing-report",
+};
+
+/**
+ * A citation of rows 3 to 6 of a spreadsheet's sheet, of which row 5 is
+ * empty (`documentSheets`).
+ */
+export const sheetCitation: Citation = {
+  handle: "T1",
+  document_id: spreadsheetId,
+  document_title: { en: "Water Tariffs 2023", ar: "تعرفة المياه 2023" },
+  locator: {
+    type: "sheet",
+    sheet: tariffSheetName,
+    first_row: 3,
+    last_row: 6,
+  },
+  snippet: "Irbid 0.98 0.04",
+};
+
+/** A citation of a sheet the API has no table for. */
+export const missingSheetCitation: Citation = {
+  ...sheetCitation,
+  locator: { type: "sheet", sheet: "Archive", first_row: 3, last_row: 6 },
 };
 
 /** A sentence as the API streams it: word by word, then its citations. */
@@ -186,6 +210,8 @@ export const questions = {
   unavailable: "What if the API is down?",
   labelled: "What does the report say on its first numbered page?",
   missingDocument: "What if the cited document is gone?",
+  sheet: "What is the water tariff in Irbid?",
+  missingSheet: "What if the cited sheet is gone?",
 } as const;
 
 // U+202E, right-to-left override: everything after it in the paragraph is
@@ -203,6 +229,7 @@ export const sentences = {
   // number is drawn on the name's far side.
   mixedLeakage: "بلغ التسرب في Northern Plant 18 بالمئة عام 2023.",
   mixedNetwork: "وامتدت الشبكة 120 كيلومتراً.",
+  tariff: "The tariff in Irbid is 0.98 JOD per cubic metre.",
 } as const;
 
 const recordings: Record<string, Recording> = {
@@ -308,6 +335,14 @@ const recordings: Record<string, Recording> = {
   [questions.missingDocument]: {
     kind: "stream",
     events: answer([{ text: sentences.leakage, cites: [missingCitation] }]),
+  },
+  [questions.sheet]: {
+    kind: "stream",
+    events: answer([{ text: sentences.tariff, cites: [sheetCitation] }]),
+  },
+  [questions.missingSheet]: {
+    kind: "stream",
+    events: answer([{ text: sentences.tariff, cites: [missingSheetCitation] }]),
   },
 };
 

@@ -17,6 +17,18 @@ export type PageLocator = {
   page_label: string | null;
 };
 
+/** A place in a spreadsheet document: rows of one sheet. */
+export type SheetLocator = {
+  type: "sheet";
+  // The sheet's name, as the workbook gives it.
+  sheet: string;
+  // The rows, as the spreadsheet numbers them, both included.
+  first_row: number;
+  last_row: number;
+};
+
+export type Locator = PageLocator | SheetLocator;
+
 /** A document's title in each language it has one in. */
 export type DocumentTitle = { en: string | null; ar: string | null };
 
@@ -24,7 +36,7 @@ export type Citation = {
   handle: string;
   document_id: string;
   document_title: DocumentTitle;
-  locator: PageLocator;
+  locator: Locator;
   snippet: string;
 };
 
@@ -72,6 +84,30 @@ function isStringOrNull(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
+function isRow(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
+function isLocator(value: unknown): value is Locator {
+  if (!isObject(value)) {
+    return false;
+  }
+  switch (value.type) {
+    case "page":
+      return isRow(value.page) && isStringOrNull(value.page_label);
+    case "sheet":
+      return (
+        typeof value.sheet === "string" &&
+        value.sheet.trim() !== "" &&
+        isRow(value.first_row) &&
+        isRow(value.last_row) &&
+        value.first_row <= value.last_row
+      );
+    default:
+      return false;
+  }
+}
+
 function isCitation(value: unknown): value is Citation {
   if (!isObject(value)) {
     return false;
@@ -84,12 +120,7 @@ function isCitation(value: unknown): value is Citation {
     isObject(document_title) &&
     isStringOrNull(document_title.en) &&
     isStringOrNull(document_title.ar) &&
-    isObject(locator) &&
-    locator.type === "page" &&
-    typeof locator.page === "number" &&
-    Number.isInteger(locator.page) &&
-    locator.page >= 1 &&
-    isStringOrNull(locator.page_label)
+    isLocator(locator)
   );
 }
 
@@ -122,19 +153,28 @@ function shown(text: string): string {
   return text.replace(DIRECTION_FORMATTING, "");
 }
 
+function shownLocator(locator: Locator): Locator {
+  if (locator.type === "sheet") {
+    // Kept as sent: the name is what the sheet's rows are asked for by.
+    // It is shown inside a `<bdi>`, whose isolation ends whatever it opens.
+    return locator;
+  }
+  const { page_label } = locator;
+  return {
+    ...locator,
+    page_label: page_label === null ? null : shown(page_label),
+  };
+}
+
 function shownCitation(citation: Citation): Citation {
   const { en, ar } = citation.document_title;
-  const { page_label } = citation.locator;
   return {
     ...citation,
     document_title: {
       en: en === null ? null : shown(en),
       ar: ar === null ? null : shown(ar),
     },
-    locator: {
-      ...citation.locator,
-      page_label: page_label === null ? null : shown(page_label),
-    },
+    locator: shownLocator(citation.locator),
     snippet: shown(citation.snippet),
   };
 }
