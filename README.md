@@ -50,6 +50,7 @@ production build has none, and `npm run start` exits until `DEMO_USERNAME`,
 | `npm run test`         | Unit and component tests (Vitest), once                     |
 | `npm run test:watch`   | The same, re-run on save                                    |
 | `npm run test:e2e`     | Browser tests (Playwright) against a fresh production build |
+| `npm run test:image`   | Build the container image, then run the browser tests on it |
 
 The browser tests need a browser once: `npx playwright install chromium`.
 
@@ -235,6 +236,53 @@ Limits: no limit on sign-in attempts, so the password must be long enough not
 to be guessed; one credential for everyone, so access cannot be withdrawn
 from one person.
 
+## The container
+
+The app also runs as a container, which is how the compose file in the API
+repository starts it. The image is built from this folder and holds no
+settings: every one, the API's address included, is an environment variable
+given when the container starts.
+
+```bash
+docker build -t bilingual-doc-agent-web .
+docker run --rm -p 3000:3000 --env-file <your settings file> bilingual-doc-agent-web
+```
+
+It needs the same five settings as `npm run start`: `API_URL`,
+`DEMO_USERNAME`, `DEMO_PASSWORD`, `API_SERVICE_TOKEN` and `SESSION_SECRET`
+(`.env.example` says what each is). Without the last four it exits at start,
+naming what is missing. Without `API_URL` it starts, and every question
+fails. Inside a container, `API_URL` must be an address the container can
+reach: the API's service name on the compose network, not `127.0.0.1`.
+
+- `Dockerfile` builds in three stages: install, build, and a run stage with
+  only Next.js's standalone output, the server and the packages it uses, on
+  Node 24 Alpine pinned by digest. It serves on port 3000, as the `node`
+  user; the code is owned by root, so the server cannot rewrite it.
+- Only the image's build asks for standalone output (`STANDALONE_BUILD=1`
+  in `next.config.ts`): `npm run start` warns on a standalone build, and the
+  browser tests start the app that way.
+- `.dockerignore` keeps every `.env*` file out of the build. `next build`
+  copies `.env` and `.env.production` into its standalone output, so without
+  it a developer's settings would be baked into the image and read at every
+  start.
+- The API's address is read on each request (`src/lib/api.ts`), never at
+  build: one image serves any environment. Setting it through `env` in
+  `next.config.ts` would inline the build machine's value; the browser tests
+  against the image fail if that happens.
+- CI's `image` job builds the image with a complete settings file planted in
+  the checkout, checks that the container still refuses to start without
+  settings, then runs every browser test against the container.
+
+Limits: the session cookie is `Secure` outside development, so a browser
+keeps it only at `localhost` or over https; at any other plain-http address
+signing in seems to work and the next page asks again. One container. Server Actions are encrypted with a key made at build
+time, so several containers from one image agree, but containers from
+separate builds do not; running more than one would need
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` set at build. No health check is built
+in: the sign-in page (`/en/sign-in`) answers without a session and serves as
+one.
+
 ## Development
 
 ### Tooling
@@ -253,8 +301,10 @@ Lint rules (import order, base-path guard) are documented in `eslint.config.mjs`
 
 Before committing, run `npm run format:check`, `npm run lint:check`,
 `npm run typecheck`, `npm run build`, `npm run test` and `npm run test:e2e`.
-CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main`
-and every pull request.
+After a change to the `Dockerfile`, `.dockerignore`, `next.config.ts` or the
+dependencies, also `npm run test:image` (it needs Docker). CI
+(`.github/workflows/ci.yml`) runs all of them on every push to `main` and
+every pull request.
 
 ### Tests
 
@@ -286,6 +336,11 @@ the browser never calls the API.
   session for the other tests; a test that must start signed out says so with
   `test.use({ storageState: signedOut })`. A page in `e2e/pages.ts` says
   whether it needs a session, and the sweeps see it with one or without.
+- With `E2E_IMAGE` set to an image's name (`npm run test:image` does this),
+  the same tests run against a container of that image instead of
+  `npm run start`. The container is given its settings with `docker run -e`
+  and reaches the stand-in through `host.docker.internal`, so the stand-in
+  then listens on every address, not only loopback.
 - A new page is added to `e2e/pages.ts`, with the states it can be in. The
   accessibility check (axe, WCAG 2.2 AA) and the narrow-screen check (nothing
   scrolls sideways at 360 pixels) go through every page, state and interface

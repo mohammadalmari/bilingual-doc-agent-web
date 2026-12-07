@@ -105,6 +105,10 @@ const server = createServer(async (request, response) => {
   response.end();
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`fake API on http://127.0.0.1:${PORT}`);
+// Loopback unless told otherwise: the app in a container reaches this
+// through the host's network, not its loopback (`playwright.config.ts`).
+const HOST = process.env.FAKE_API_HOST ?? "127.0.0.1";
+
+server.listen(PORT, HOST, () => {
+  console.log(`fake API on http://${HOST}:${PORT}`);
 });
