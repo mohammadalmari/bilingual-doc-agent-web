@@ -49,6 +49,10 @@ npm run test        # unit and component tests
 npm run test:e2e    # browser tests, against a fresh production build
 ```
 
+After a change to the `Dockerfile`, `.dockerignore`, `next.config.ts` or
+the dependencies, also `npm run test:image`: it builds the container image
+and runs the browser tests against it (it needs Docker).
+
 Fix the cause of a failure rather than suppressing it. When a rule must be
 disabled, name it on that line and say why.
 

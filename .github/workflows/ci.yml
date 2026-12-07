@@ -60,3 +60,57 @@ jobs:
       # in e2e/ answers the app's requests.
       - name: End-to-end tests
         run: npm run test:e2e
+
+  # The container image that compose starts (in the API repository): built
+  # here so a change that breaks it fails the pull request, not compose.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # For the browser tests, which run here and test the container.
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # With a settings file in the checkout, as a developer's may hold:
+      # `next build` copies .env.production into its standalone output, so
+      # only .dockerignore keeps these values out of the image. They are
+      # complete and valid, so an image that carried them would start.
+      - name: Build the image
+        run: |
+          {
+            echo "DEMO_USERNAME=planted"
+            echo "DEMO_PASSWORD=planted-password"
+            echo "API_SERVICE_TOKEN=planted-service-token"
+            echo "SESSION_SECRET=planted-session-secret-of-32-characters-or-more"
+          } > .env.production
+          docker build -t bilingual-doc-agent-web .
+          rm .env.production
+
+      # The image carries no settings: started without any, the server
+      # must refuse, naming what is missing. The start check exits with 1;
+      # a server that started instead runs until `timeout` ends it (124).
+      - name: The image refuses to start without settings
+        run: |
+          output=$(timeout 60 docker run --rm bilingual-doc-agent-web 2>&1) && status=0 || status=$?
+          echo "$output"
+          test "$status" -eq 1
+          echo "$output" | grep -q "SESSION_SECRET is not set."
+
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+
+      # The same browser tests as the checks job, against the container,
+      # given its settings and the API's address only when it starts.
+      - name: End-to-end tests against the image
+        run: npx playwright test
+        env:
+          E2E_IMAGE: bilingual-doc-agent-web
