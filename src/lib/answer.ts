@@ -1,3 +1,4 @@
+import type { Turn } from "@/lib/conversation";
 import type { AnswerEvent, Citation } from "@/lib/stream-contract";
 
 /** A piece of an answer in the order it is read: text, or a citation. */
@@ -69,6 +70,16 @@ export function applyEvent(answer: Answer, event: AnswerEvent): Answer {
       // What was streamed before an error is not an answer. It goes.
       return { phase: "error", message: event.data.message };
   }
+}
+
+/**
+ * The answer of a turn kept in a conversation: what its `final` made it
+ * when it was asked.
+ */
+export function turnAnswer(turn: Turn): Answer {
+  return turn.refusal
+    ? { phase: "refusal", message: turn.answer }
+    : { phase: "final", parts: finalParts(turn) };
 }
 
 /** The answer when the stream ends: an unfinished one has failed. */

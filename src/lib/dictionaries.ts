@@ -51,6 +51,20 @@ export type Dictionary = {
     refusalTitle: string;
     errorTitle: string;
     failed: string;
+    conversations: {
+      // Opens the list of earlier conversations.
+      open: string;
+      title: string;
+      close: string;
+      loading: string;
+      failed: string;
+      empty: string;
+      start: string;
+      // Reopening one.
+      opening: string;
+      notFound: string;
+      openFailed: string;
+    };
   };
 };
 
@@ -106,6 +120,20 @@ const dictionaries = {
       errorTitle: "This question could not be answered",
       failed:
         "The answer could not be loaded. Check your connection and try again.",
+      conversations: {
+        open: "Conversations",
+        title: "Earlier conversations",
+        close: "Close the list",
+        loading: "Loading the conversations",
+        failed:
+          "The conversations could not be loaded. Close the list and try again.",
+        empty: "No conversations yet. Ask a question to start one.",
+        start: "New conversation",
+        opening: "Loading the conversation",
+        notFound: "This conversation was not found. Start a new one.",
+        openFailed:
+          "The conversation could not be loaded. Reload the page to try again.",
+      },
     },
   },
   ar: {
@@ -157,6 +185,18 @@ const dictionaries = {
       refusalTitle: "لم يُعثر على الإجابة في المستندات",
       errorTitle: "تعذّرت الإجابة عن هذا السؤال",
       failed: "تعذّر تحميل الإجابة. تحقق من اتصالك ثم حاول مرة أخرى.",
+      conversations: {
+        open: "المحادثات",
+        title: "المحادثات السابقة",
+        close: "إغلاق القائمة",
+        loading: "جارٍ تحميل المحادثات",
+        failed: "تعذّر تحميل المحادثات. أغلق القائمة ثم حاول مرة أخرى.",
+        empty: "لا توجد محادثات بعد. اطرح سؤالاً لتبدأ واحدة.",
+        start: "محادثة جديدة",
+        opening: "جارٍ تحميل المحادثة",
+        notFound: "لم يُعثر على هذه المحادثة. ابدأ محادثة جديدة.",
+        openFailed: "تعذّر تحميل المحادثة. أعد تحميل الصفحة لتحاول مرة أخرى.",
+      },
     },
   },
 } satisfies Record<InterfaceLanguage, Dictionary>;

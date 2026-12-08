@@ -59,3 +59,16 @@ export function sheetRowsAddress(
   address?.searchParams.set("last_row", String(lastRow));
   return address;
 }
+
+/** The list of conversations, latest first. */
+export function conversationsAddress(): URL | null {
+  return apiAddress("conversations");
+}
+
+/**
+ * One conversation. `threadId` must already have passed `isThreadId`: it is
+ * encoded here, but only a thread id is ever put in a path.
+ */
+export function conversationAddress(threadId: string): URL | null {
+  return apiAddress(`conversations/${encodeURIComponent(threadId)}`);
+}

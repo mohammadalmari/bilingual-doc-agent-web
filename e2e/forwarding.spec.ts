@@ -5,7 +5,7 @@
 import { expect, test } from "@playwright/test";
 
 import { spreadsheetId } from "./documents.ts";
-import { questions } from "./mocks.ts";
+import { questions, threads } from "./mocks.ts";
 import { ask, conversation, interfaceText } from "./pages.ts";
 import { serviceToken, signedOut } from "./settings.ts";
 
@@ -203,5 +203,75 @@ test.describe("a document's file", () => {
     const body = await response.text();
     expect(body).not.toContain("127.0.0.1");
     expect(body).not.toContain("8099");
+  });
+});
+
+test.describe("the conversations", () => {
+  test("are listed through this app, without the API's other fields", async ({
+    request,
+  }) => {
+    const response = await request.get("/api/conversations");
+
+    expect(response.status()).toBe(200);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    const listed = await response.json();
+    expect(listed).toContainEqual({
+      thread_id: threads.reopened,
+      title: questions.english,
+      updated_at: expect.any(String),
+    });
+  });
+
+  test("are not found for a thread id typed by hand, before the API is asked", async ({
+    request,
+  }) => {
+    const response = await request.get("/api/conversations/..%2Fquestions");
+
+    // The stand-in refuses an id that is not a thread id with a 400, which
+    // would come back as a 502.
+    expect(response.status()).toBe(404);
+  });
+
+  test("a question whose thread id is not one is refused before the API is asked", async ({
+    request,
+  }) => {
+    const response = await request.post("/api/questions", {
+      data: { question: questions.followUp, thread_id: "../conversations" },
+    });
+
+    expect(response.status()).toBe(400);
+  });
+
+  test("a follow-up in a conversation the API does not have is not found", async ({
+    request,
+  }) => {
+    const response = await request.post("/api/questions", {
+      data: { question: questions.followUp, thread_id: threads.unknown },
+    });
+
+    expect(response.status()).toBe(404);
+  });
+
+  test.describe("for a visitor who has not signed in", () => {
+    test.use({ storageState: signedOut });
+
+    for (const address of [
+      "/api/conversations",
+      `/api/conversations/${threads.reopened}`,
+    ]) {
+      test(`${address} is refused`, async ({ request }) => {
+        const response = await request.get(address);
+
+        expect(response.status()).toBe(401);
+      });
+    }
+
+    test("a conversation's page sends the visitor to sign in", async ({
+      page,
+    }) => {
+      await page.goto(`/en/conversations/${threads.reopened}`);
+
+      await expect(page).toHaveURL("/en/sign-in");
+    });
   });
 });

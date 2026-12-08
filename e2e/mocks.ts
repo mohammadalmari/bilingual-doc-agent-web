@@ -8,6 +8,7 @@
  *
  * The `.ts` in the import is for Node, which runs this file as it is.
  */
+import type { Conversation, Turn } from "../src/lib/conversation.ts";
 import type { AnswerEvent, Citation } from "../src/lib/stream-contract.ts";
 import { spreadsheetId, tariffSheetName } from "./documents.ts";
 
@@ -18,6 +19,9 @@ export type Recording =
       // A wait before the last event, long enough for a test to see the
       // page as it is mid-stream.
       holdBeforeLast?: boolean;
+      // The thread id the question must be sent with: null for one that
+      // must start a conversation. Without it, any is accepted.
+      threadId?: string | null;
     }
   // The API answers 503 instead of streaming.
   | { kind: "unavailable" };
@@ -85,6 +89,19 @@ export const missingSheetCitation: Citation = {
   locator: { type: "sheet", sheet: "Archive", first_row: 3, last_row: 6 },
 };
 
+/**
+ * Thread ids of recorded conversations. `answered` is the one every recorded
+ * answer is kept in unless it says otherwise.
+ */
+export const threads = {
+  answered: "0b7e2f4c-6a1d-4c39-9f0e-5d2a8c1b7e01",
+  started: "0b7e2f4c-6a1d-4c39-9f0e-5d2a8c1b7e02",
+  reopened: "0b7e2f4c-6a1d-4c39-9f0e-5d2a8c1b7e03",
+  arabic: "0b7e2f4c-6a1d-4c39-9f0e-5d2a8c1b7e04",
+  // A well-formed id no conversation has.
+  unknown: "0b7e2f4c-6a1d-4c39-9f0e-5d2a8c1b7eff",
+} as const;
+
 /** A sentence as the API streams it: word by word, then its citations. */
 function streamed(sentence: RecordedSentence, first: boolean): AnswerEvent[] {
   const words = sentence.text.split(" ");
@@ -106,7 +123,10 @@ function streamed(sentence: RecordedSentence, first: boolean): AnswerEvent[] {
  * citations is streamed and then left out of `final`, as the API does with
  * one whose handles did not hold.
  */
-export function answer(sentences: RecordedSentence[]): AnswerEvent[] {
+export function answer(
+  sentences: RecordedSentence[],
+  threadId: string = threads.answered
+): AnswerEvent[] {
   const kept = sentences.filter((sentence) => sentence.cites.length > 0);
   const cited = new Map<string, Citation>();
   for (const sentence of kept) {
@@ -129,6 +149,7 @@ export function answer(sentences: RecordedSentence[]): AnswerEvent[] {
         })),
         citations: [...cited.values()],
         usage: { input_tokens: 1700, output_tokens: 160 },
+        thread_id: threadId,
       },
     },
   ];
@@ -160,6 +181,7 @@ export function refusal(
         sentences: [],
         citations: [],
         usage: null,
+        thread_id: threads.answered,
       },
     },
   ];
@@ -212,6 +234,12 @@ export const questions = {
   missingDocument: "What if the cited document is gone?",
   sheet: "What is the water tariff in Irbid?",
   missingSheet: "What if the cited sheet is gone?",
+  // Must start a conversation: refused if sent with a thread id.
+  startsConversation: "How much water was lost in 2023?",
+  // Answered only in the conversation `startsConversation` starts.
+  followUp: "And in 2022?",
+  // Answered only in the reopened conversation.
+  reopenedFollowUp: "And how long is the network now?",
 } as const;
 
 // U+202E, right-to-left override: everything after it in the paragraph is
@@ -230,6 +258,9 @@ export const sentences = {
   mixedLeakage: "بلغ التسرب في Northern Plant 18 بالمئة عام 2023.",
   mixedNetwork: "وامتدت الشبكة 120 كيلومتراً.",
   tariff: "The tariff in Irbid is 0.98 JOD per cubic metre.",
+  lost2023: "The network lost 18 percent of its water in 2023.",
+  lost2022: "In 2022 it lost 21 percent.",
+  networkNow: "The network is now 2,400 kilometres long.",
 } as const;
 
 const recordings: Record<string, Recording> = {
@@ -344,8 +375,102 @@ const recordings: Record<string, Recording> = {
     kind: "stream",
     events: answer([{ text: sentences.tariff, cites: [missingSheetCitation] }]),
   },
+  [questions.startsConversation]: {
+    kind: "stream",
+    threadId: null,
+    events: answer(
+      [{ text: sentences.lost2023, cites: [citation("P1", 4)] }],
+      threads.started
+    ),
+  },
+  [questions.followUp]: {
+    kind: "stream",
+    threadId: threads.started,
+    events: answer(
+      [{ text: sentences.lost2022, cites: [citation("P1", 5)] }],
+      threads.started
+    ),
+  },
+  [questions.reopenedFollowUp]: {
+    kind: "stream",
+    threadId: threads.reopened,
+    events: answer(
+      [{ text: sentences.networkNow, cites: [citation("P3", 8)] }],
+      threads.reopened
+    ),
+  },
 };
 
 export function recordingFor(question: string): Recording | undefined {
   return recordings[question];
 }
+
+/** A turn kept from an answer, as the API keeps it. */
+function answeredTurn(question: string, sentences: RecordedSentence[]): Turn {
+  const cited = new Map<string, Citation>();
+  for (const sentence of sentences) {
+    for (const each of sentence.cites) {
+      cited.set(each.handle, each);
+    }
+  }
+  return {
+    question,
+    refusal: false,
+    answer: sentences.map((sentence) => sentence.text).join(" "),
+    sentences: sentences.map((sentence) => ({
+      text: sentence.text,
+      handles: sentence.cites.map((each) => each.handle),
+    })),
+    citations: [...cited.values()],
+  };
+}
+
+function refusedTurn(question: string, message: string): Turn {
+  return {
+    question,
+    refusal: true,
+    answer: message,
+    sentences: [],
+    citations: [],
+  };
+}
+
+/**
+ * The conversations the stand-in API keeps, latest first, each with the
+ * time of its latest answer.
+ */
+export const conversations: (Conversation & { updated_at: string })[] = [
+  {
+    thread_id: threads.reopened,
+    updated_at: "2026-12-07T09:30:00Z",
+    turns: [
+      answeredTurn(questions.english, [
+        { text: sentences.leakage, cites: [citation("P1", 4)] },
+        { text: sentences.network, cites: [citation("P2", 7)] },
+      ]),
+      refusedTurn(questions.unsupported, REFUSED.en),
+      answeredTurn(questions.sheet, [
+        { text: sentences.tariff, cites: [sheetCitation] },
+      ]),
+    ],
+  },
+  {
+    // What `startsConversation` starts: reopened by Back, or a reload.
+    thread_id: threads.started,
+    updated_at: "2026-12-06T18:00:00Z",
+    turns: [
+      answeredTurn(questions.startsConversation, [
+        { text: sentences.lost2023, cites: [citation("P1", 4)] },
+      ]),
+    ],
+  },
+  {
+    thread_id: threads.arabic,
+    updated_at: "2026-12-06T14:05:00Z",
+    turns: [
+      answeredTurn(questions.arabic, [
+        { text: sentences.arabicLeakage, cites: [citation("P1", 4)] },
+      ]),
+    ],
+  },
+];

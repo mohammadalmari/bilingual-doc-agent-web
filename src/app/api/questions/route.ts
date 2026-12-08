@@ -48,8 +48,8 @@ async function readBody(
  * the server-sent events of the stream contract, untouched.
  *
  * Only for a signed-in session. The browser's request is not passed on.
- * The API is sent the question and the service credential, and nothing
- * else: no cookie, no header of the visitor's.
+ * The API is sent the question, the thread id of the conversation it
+ * continues if any, and the service credential, and nothing else: no cookie, no header of the visitor's.
  */
 export async function POST(request: Request): Promise<Response> {
   // Checked here, not only before the page: this is where the API is
@@ -76,9 +76,12 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return refuse(400, "The body is not JSON.");
   }
-  const question = parseQuestion(json);
-  if (question === null) {
-    return refuse(400, "A question of 1 to 2000 characters is required.");
+  const asked = parseQuestion(json);
+  if (asked === null) {
+    return refuse(
+      400,
+      "A question of 1 to 2000 characters is required, and a thread id if any."
+    );
   }
 
   const address = questionsAddress();
@@ -103,7 +106,11 @@ export async function POST(request: Request): Promise<Response> {
         // How the API knows the request came through this app (ticket 29).
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({
+        question: asked.question,
+        // Only for a follow-up: without one the API starts a conversation.
+        ...(asked.threadId === null ? {} : { thread_id: asked.threadId }),
+      }),
       cache: "no-store",
       // The API answers here or not at all: a redirect is never followed
       // to another address.
@@ -118,6 +125,12 @@ export async function POST(request: Request): Promise<Response> {
     // The reason is for the log. It may name the API's address.
     console.error("The API could not be reached.", error);
     return refuse(502, "The API is not available.");
+  }
+
+  if (upstream.status === 404) {
+    // The API knows no conversation by this thread id.
+    await upstream.body?.cancel();
+    return refuse(404, "No conversation has this thread id.");
   }
 
   const upstreamType = upstream.headers.get("content-type") ?? "";

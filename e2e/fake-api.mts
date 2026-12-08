@@ -15,7 +15,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { documentFiles, documentSheets, spreadsheetId } from "./documents.ts";
-import { recordingFor } from "./mocks.ts";
+import { conversations, recordingFor } from "./mocks.ts";
 
 const PORT = Number(process.env.PORT ?? 8099);
 // The service credential the app must send, as the real API will require
@@ -124,6 +124,43 @@ function sendRows(
   );
 }
 
+/** The list of conversations, or one with its turns, as the API sends them. */
+function sendConversations(
+  response: ServerResponse,
+  threadId: string | undefined
+) {
+  const timed = (turn: object, index: number) => ({
+    ...turn,
+    position: index + 1,
+    report: null,
+    asked_at: "2026-12-06T14:00:00Z",
+  });
+  let body: unknown;
+  if (threadId === undefined) {
+    body = conversations.map((each) => ({
+      thread_id: each.thread_id,
+      title: each.turns[0].question,
+      turns: each.turns.length,
+      created_at: "2026-12-06T14:00:00Z",
+      updated_at: each.updated_at,
+    }));
+  } else {
+    const found = conversations.find((each) => each.thread_id === threadId);
+    if (found === undefined) {
+      refuse(response, 404, "No conversation has this thread id");
+      return;
+    }
+    body = {
+      thread_id: found.thread_id,
+      created_at: "2026-12-06T14:00:00Z",
+      updated_at: found.updated_at,
+      turns: found.turns.map(timed),
+    };
+  }
+  response.writeHead(200, { "Content-Type": "application/json" });
+  response.end(JSON.stringify(body));
+}
+
 const server = createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/health") {
     response.writeHead(200, { "Content-Type": "application/json" });
@@ -134,8 +171,12 @@ const server = createServer(async (request, response) => {
   const sheetRows = request.url?.match(
     /^\/documents\/([^/?]+)\/sheets\/([^/?]+)\/rows\?(.*)$/
   );
+  const conversation = request.url?.match(/^\/conversations(?:\/([^/?]+))?$/);
   const asking = request.method === "POST" && request.url === "/questions";
-  if (!asking && !(request.method === "GET" && (file || sheetRows))) {
+  if (
+    !asking &&
+    !(request.method === "GET" && (file || sheetRows || conversation))
+  ) {
     refuse(
       response,
       404,
@@ -166,6 +207,19 @@ const server = createServer(async (request, response) => {
     refuse(response, 400, `the app passed on the id ${documentId}`);
     return;
   }
+  // The app passes on only a thread id. A test of an address typed by hand
+  // fails here if that stops.
+  if (
+    conversation?.[1] !== undefined &&
+    !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(conversation[1])
+  ) {
+    refuse(response, 400, `the app passed on the thread id ${conversation[1]}`);
+    return;
+  }
+  if (conversation) {
+    sendConversations(response, conversation[1]);
+    return;
+  }
   if (file) {
     sendFile(response, file[1], request.headers.range);
     return;
@@ -186,8 +240,12 @@ const server = createServer(async (request, response) => {
     body += piece;
   }
   let question: unknown;
+  let threadId: unknown;
   try {
-    question = (JSON.parse(body) as { question?: unknown }).question;
+    ({ question, thread_id: threadId } = JSON.parse(body) as {
+      question?: unknown;
+      thread_id?: unknown;
+    });
   } catch {
     question = undefined;
   }
@@ -198,6 +256,21 @@ const server = createServer(async (request, response) => {
       response,
       500,
       `no stream is recorded for ${JSON.stringify(question)}`
+    );
+    return;
+  }
+  // As the API does for a thread id no conversation has: a follow-up sent
+  // without its conversation's id, or a new question sent with one, is
+  // not answered.
+  if (
+    recording.kind === "stream" &&
+    recording.threadId !== undefined &&
+    (threadId ?? null) !== recording.threadId
+  ) {
+    refuse(
+      response,
+      404,
+      `${JSON.stringify(question)} was sent with the thread id ${JSON.stringify(threadId)}`
     );
     return;
   }
