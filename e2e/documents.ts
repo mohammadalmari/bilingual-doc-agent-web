@@ -49,6 +49,39 @@ export function fixturePdf(count: number): Uint8Array {
 /** A spreadsheet document: the stand-in serves its file as one. */
 export const spreadsheetId = "water-tariffs-2023";
 
+/** A sheet of the spreadsheet, as the API's rows endpoint answers for it. */
+export type FixtureSheet = {
+  columns: { name: string; header: string; type: string }[];
+  // By row number in the sheet. A row the sheet left empty is not here.
+  rows: Record<number, (number | string | null)[]>;
+};
+
+/**
+ * The spreadsheet's one sheet with a table. Its name is Arabic with a
+ * space, so the app must encode it; a header and a governorate are in
+ * English, and a change is negative, so the table mixes directions.
+ */
+export const tariffSheetName = "التعرفة 2023";
+
+export const documentSheets: Record<string, Record<string, FixtureSheet>> = {
+  [spreadsheetId]: {
+    [tariffSheetName]: {
+      columns: [
+        { name: "governorate", header: "المحافظة", type: "text" },
+        { name: "tariff_jod_m3", header: "Tariff (JOD/m³)", type: "numeric" },
+        { name: "change", header: "التغير", type: "numeric" },
+      ],
+      rows: {
+        2: ["عمّان", 1.25, -0.15],
+        3: ["Irbid", 0.98, 0.04],
+        4: ["الزرقاء", 1.1, -0.2],
+        // Row 5 is empty in the sheet.
+        6: ["العقبة", 0.87, 0],
+      },
+    },
+  },
+};
+
 /** The files the stand-in serves, by document id. */
 export const documentFiles: Record<string, Uint8Array> = {
   // Not a real workbook: only its type matters, and the app never sends it.

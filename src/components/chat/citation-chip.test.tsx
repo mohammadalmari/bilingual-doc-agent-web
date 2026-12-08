@@ -24,9 +24,34 @@ function citation(
 const both = { en: "Annual Report 2023", ar: "التقرير السنوي 2023" };
 
 const texts = {
-  en: { page: "page {page}", pageWithLabel: "page {label} (file page {page})" },
-  ar: { page: "صفحة {page}", pageWithLabel: "صفحة {label} (ملف {page})" },
+  en: {
+    page: "page {page}",
+    pageWithLabel: "page {label} (file page {page})",
+    row: "row {range}",
+    rows: "rows {range}",
+  },
+  ar: {
+    page: "صفحة {page}",
+    pageWithLabel: "صفحة {label} (ملف {page})",
+    row: "الصف {range}",
+    rows: "الصفوف {range}",
+  },
 } as const;
+
+function sheetCitation(firstRow: number, lastRow: number): Citation {
+  return {
+    handle: "T1",
+    document_id: "water-tariffs-2023",
+    document_title: { en: "Water Tariffs 2023", ar: "تعرفة المياه 2023" },
+    locator: {
+      type: "sheet",
+      sheet: "التعرفة",
+      first_row: firstRow,
+      last_row: lastRow,
+    },
+    snippet: "",
+  };
+}
 
 function show(
   cited: Citation,
@@ -67,6 +92,33 @@ describe("CitationChip", () => {
       expect(screen.getByRole("button")).toHaveTextContent(shown);
     }
   );
+
+  it.each([
+    ["English", "en", 3, 6, "Water Tariffs 2023 · التعرفة · rows 3–6"],
+    ["Arabic", "ar", 3, 6, "تعرفة المياه 2023 · التعرفة · الصفوف 3–6"],
+    [
+      "English, for one row",
+      "en",
+      4,
+      4,
+      "Water Tariffs 2023 · التعرفة · row 4",
+    ],
+    ["Arabic, for one row", "ar", 4, 4, "تعرفة المياه 2023 · التعرفة · الصف 4"],
+  ] as const)(
+    "shows the title, the sheet and its rows in an %s interface",
+    (_name, language, first, last, shown) => {
+      show(sheetCitation(first, last), language);
+
+      expect(screen.getByRole("button")).toHaveTextContent(shown);
+    }
+  );
+
+  it("keeps the rows in order in a right-to-left chip", () => {
+    show(sheetCitation(3, 6), "ar");
+
+    // Drawn right to left, `3–6` would read `6–3`.
+    expect(screen.getByText("3–6")).toHaveAttribute("dir", "ltr");
+  });
 
   it.each([
     [

@@ -1,5 +1,9 @@
 import type { InterfaceLanguage } from "@/lib/interface-language";
-import type { Citation, PageLocator } from "@/lib/stream-contract";
+import type {
+  Citation,
+  PageLocator,
+  SheetLocator,
+} from "@/lib/stream-contract";
 
 /**
  * A citation's document title as shown: in the interface language when the
@@ -60,4 +64,33 @@ export function pageName(
     return text.page.replace("{page}", page);
   }
   return text.pageWithLabel.replace("{label}", label).replace("{page}", page);
+}
+
+/**
+ * A sheet locator's rows as numbers: `4–9`, or `4` for one row. Shown
+ * isolated left to right: in a right-to-left line, `4–9` is drawn `9–4`.
+ */
+export function rowRange(locator: SheetLocator): string {
+  return locator.first_row === locator.last_row
+    ? String(locator.first_row)
+    : `${locator.first_row}–${locator.last_row}`;
+}
+
+/**
+ * The dictionary's entry for a sheet locator's rows, with `{range}` where
+ * `rowRange` goes: one row is named as one.
+ */
+export function rowsTemplate(
+  locator: SheetLocator,
+  text: { row: string; rows: string }
+): string {
+  return locator.first_row === locator.last_row ? text.row : text.rows;
+}
+
+/** A sheet locator's rows, named to a person: `rows 4–9`. */
+export function rowsName(
+  locator: SheetLocator,
+  text: { row: string; rows: string }
+): string {
+  return rowsTemplate(locator, text).replace("{range}", rowRange(locator));
 }

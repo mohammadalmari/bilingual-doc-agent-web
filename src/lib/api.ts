@@ -41,3 +41,21 @@ export function questionsAddress(): URL | null {
 export function documentFileAddress(documentId: string): URL | null {
   return apiAddress(`documents/${encodeURIComponent(documentId)}/file`);
 }
+
+/**
+ * The rows of a sheet locator. `documentId` must have passed `isDocumentId`
+ * and `sheet` `isSheetName`: each is encoded here as one path segment.
+ */
+export function sheetRowsAddress(
+  documentId: string,
+  sheet: string,
+  firstRow: number,
+  lastRow: number
+): URL | null {
+  const address = apiAddress(
+    `documents/${encodeURIComponent(documentId)}/sheets/${encodeURIComponent(sheet)}/rows`
+  );
+  address?.searchParams.set("first_row", String(firstRow));
+  address?.searchParams.set("last_row", String(lastRow));
+  return address;
+}

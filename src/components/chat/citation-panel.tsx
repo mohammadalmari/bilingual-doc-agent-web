@@ -1,12 +1,15 @@
 "use client";
 
-import { pageName, shownTitle } from "@/lib/citation";
+import { pageName, rowsName, shownTitle } from "@/lib/citation";
 import type { Dictionary } from "@/lib/dictionaries";
 import { documentFileUrl } from "@/lib/document";
 import { directionOf, type InterfaceLanguage } from "@/lib/interface-language";
+import { sheetRowsUrl } from "@/lib/sheet";
 import type { Citation } from "@/lib/stream-contract";
 
+import { LocatorName } from "@/components/chat/locator-name";
 import { PdfViewer } from "@/components/chat/pdf-viewer";
+import { SheetTable } from "@/components/chat/sheet-table";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -21,8 +24,9 @@ import {
 import { XIcon } from "lucide-react";
 
 /**
- * The side panel a citation chip opens: the cited document, at the cited
- * page, with its title and the page named as the chip names them.
+ * The side panel a citation chip opens: the cited PDF at the cited page, or
+ * the cited sheet's rows as a table, with the document's title and the
+ * place named as the chip names them.
  *
  * It takes its direction from the page: it opens at the end of the line,
  * the right in English and the left in Arabic, and its heading reads in
@@ -45,10 +49,21 @@ export function CitationPanel({
   returnFocus: () => HTMLElement | null;
   onSessionEnded: () => void;
   language: InterfaceLanguage;
-  text: Pick<Dictionary["chat"], "page" | "pageWithLabel" | "citationPanel">;
+  text: Pick<
+    Dictionary["chat"],
+    "page" | "pageWithLabel" | "row" | "rows" | "citationPanel"
+  >;
 }) {
   const title = citation === null ? null : shownTitle(citation, language);
-  const page = citation === null ? "" : pageName(citation.locator, text);
+  const locator = citation?.locator;
+  // The place as one line of text, to name the scrolling area.
+  const place =
+    locator === undefined
+      ? ""
+      : locator.type === "page"
+        ? pageName(locator, text)
+        : `${locator.sheet} · ${rowsName(locator, text)}`;
+  const label = `${title?.text ?? ""} · ${place}`;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -68,7 +83,11 @@ export function CitationPanel({
               {/* The title may be in either language. */}
               <bdi lang={title?.language}>{title?.text}</bdi>
             </SheetTitle>
-            <SheetDescription>{page}</SheetDescription>
+            <SheetDescription>
+              {locator !== undefined && (
+                <LocatorName locator={locator} text={text} />
+              )}
+            </SheetDescription>
           </div>
           <SheetClose
             render={<Button variant="ghost" size="icon-sm" />}
@@ -77,13 +96,24 @@ export function CitationPanel({
             <XIcon />
           </SheetClose>
         </SheetHeader>
-        {citation !== null && (
+        {citation !== null && citation.locator.type === "page" && (
           <PdfViewer
             // A new document, or a new page, is a new viewer.
             key={`${citation.document_id}#${citation.locator.page}`}
             url={documentFileUrl(citation.document_id)}
             page={citation.locator.page}
-            label={`${title?.text ?? ""} · ${page}`}
+            label={label}
+            text={text.citationPanel}
+            onSessionEnded={onSessionEnded}
+          />
+        )}
+        {citation !== null && citation.locator.type === "sheet" && (
+          <SheetTable
+            // A new sheet, or new rows, is a new table: none of the last
+            // one's rows are shown while these load.
+            key={sheetRowsUrl(citation.document_id, citation.locator)}
+            url={sheetRowsUrl(citation.document_id, citation.locator)}
+            label={label}
             text={text.citationPanel}
             onSessionEnded={onSessionEnded}
           />

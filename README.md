@@ -63,10 +63,11 @@ src/
                      the chat, and sign-in/
     actions/         Server Actions: signing in and out
     api/questions/   the endpoint the browser asks; it forwards to the API
-    api/documents/   a document's file for the citation panel, from the API
+    api/documents/   a document's file, and a sheet's rows, for the citation
+                     panel, from the API
   components/
     chat/            the chat: the question box, an answer, a citation chip,
-                     the citation panel and its PDF viewer
+                     the citation panel, its PDF viewer and its sheet table
     language-switch.tsx
                      the link to the other interface language
     sign-in-form.tsx, sign-out-button.tsx
@@ -90,10 +91,11 @@ A person types a question; the page posts it to this app's own
 back as it arrives. The answer is a stream of events; the page shows each one
 as it comes, then replaces all of it with the complete answer.
 
-- **The browser talks only to this app** (ADR 5). Two Route Handlers are the
-  only code that calls the API, `src/app/api/questions/route.ts` and
-  `src/app/api/documents/[id]/file/route.ts` (see "Citations and the
-  panel"), and `src/lib/api.ts`, which reads
+- **The browser talks only to this app** (ADR 5). Three Route Handlers are
+  the only code that calls the API, `src/app/api/questions/route.ts`,
+  `src/app/api/documents/[id]/file/route.ts` and
+  `src/app/api/documents/[id]/sheets/[sheet]/rows/route.ts` (see "Citations
+  and the panel"), and `src/lib/api.ts`, which reads
   `API_URL`, cannot be imported by a client component: it is marked
   `server-only`, so doing so fails the build. Rejected: calling the API from
   the browser, which would put its address in the page and need it open to
@@ -128,10 +130,10 @@ as it comes, then replaces all of it with the complete answer.
 - **A stream that ends without `final` or `error` is a failure**, said in the
   interface language: the API being down, the connection breaking, the app's
   own 3-minute limit on a stream.
-- **A citation chip shows the document's title and the page**
-  (`src/components/chat/citation-chip.tsx`): the title in the interface
-  language when the document has one, and the page as "Citations and the
-  panel" says. While streaming, a chip appears where its `citation` event
+- **A citation chip shows the document's title and the page, or the sheet
+  and its rows** (`src/components/chat/citation-chip.tsx`): the title in the
+  interface language when the document has one, and the place as "Citations
+  and the panel" says. While streaming, a chip appears where its `citation` event
   arrived; in the final answer, after the sentence it belongs to.
 - **Everything from the API is rendered as text.** Nothing from a document or
   the model is turned into markup.
@@ -141,10 +143,11 @@ gone on reload.
 
 ## Citations and the panel
 
-A citation chip names the document and the page. Hovering it, or moving to it
-with the keyboard, previews the cited passage; pressing it opens a side panel
-with the PDF at the cited page, scrolled there and fitted to the panel's
-width.
+A citation chip names the document and its locator: a page, or a sheet and a
+row range. Hovering it, or moving to it with the keyboard, previews the cited
+passage; pressing it opens a side panel with the PDF at the cited page,
+scrolled there and fitted to the panel's width, or with the cited rows of the
+sheet as a table.
 
 - **The page is named as a person would quote it** (`pageName` in
   `src/lib/citation.ts`): the page label the document prints, with the
@@ -165,9 +168,46 @@ width.
   (`isDocumentId` in `src/lib/document.ts`), and sends the API the id, one
   byte range and the service credential: nothing of the visitor's. It passes
   back only a PDF; a spreadsheet's file is answered as not found, since the
-  panel shows sheets as rows (ticket 30). Rejected: framing the API's own
+  panel shows a sheet as its rows. Rejected: framing the API's own
   file address, which needs the API exposed and which its
   `X-Frame-Options: DENY` refuses anyway.
+- **A sheet locator is named by its sheet and rows**
+  (`src/components/chat/locator-name.tsx`): `Tariffs · rows 4–9` and
+  `التعرفة · الصفوف 4–9`, or `row 4` and `الصف 4` for one row. The sheet's
+  name is shown as the workbook writes it, in its own direction.
+- **A sheet citation shows the cited rows as a table**
+  (`src/components/chat/sheet-table.tsx`), under the sheet's own headers,
+  with each row's number in the sheet in the first column. A row the sheet
+  leaves empty is not sent, so the numbers can skip. Numbers are shown as
+  the sheet holds them, not reformatted with the interface's digits or
+  separators, so they match the file. The table is the whole range the
+  locator names: nothing in it is highlighted.
+- **The rows come through this app** (ADR 5):
+  `src/app/api/documents/[id]/sheets/[sheet]/rows/route.ts` checks the
+  session, the id, the range (whole numbers from 1, in order) and the
+  sheet's name (`isSheetName` in `src/lib/sheet.ts`), and sends the API
+  those and the service credential. A name no workbook allows is refused:
+  `/` would split it into two segments of the API's path, and `.` or `..`
+  would name another of the API's addresses, even encoded. The API's answer
+  is checked (`parseSheetRows`), and only what the table shows is passed
+  on. Rejected: passing the API's answer through unread, which would send
+  the browser whatever the API sent.
+- **The sheet's name is kept as the API sends it.** Direction-formatting
+  characters are taken out of every other text from the API, but the name
+  is what the rows are asked for by: a changed name finds no sheet. It is
+  shown inside a `<bdi>`, whose isolation ends whatever such a character
+  opens.
+- **The table reads in the interface's direction**: the row numbers at the
+  start of the line, the left in English and the right in Arabic. Each
+  header and text cell takes its direction from its own text, with its
+  numbers isolated as in an answer. A number cell, and the row range in a
+  chip or the panel's heading, is isolated left to right: unisolated in a
+  right-to-left line, `-0.2` is drawn `0.2-` and `3–6` is drawn `6–3`. The
+  browser tests measure where those characters are drawn, not only the
+  markup. Rejected: laying the table out left to right in both, as a PDF's
+  pages are: the API does not say which way a workbook runs, and a page
+  whose labels run right to left with a table that runs the other way reads
+  backwards.
 - **The PDF is read a range at a time** (`src/components/chat/pdf-viewer.tsx`):
   64 KiB to start, then the parts the pages in view need. Opening a 2.2 MB
   World Bank report at its third page, then scrolling a long way down, took
@@ -193,7 +233,11 @@ width.
   does, rather than saying the document could not be loaded: trying again
   would fail the same way.
 
-Limits: pdf.js ships character maps and standard-font data separately, and
+Limits: the API sends at most 500 rows of a range, the first ones; the panel
+then says that only the first rows are shown. Dates are shown as the API sends
+them, as ISO text (`2023-01-31`).
+
+pdf.js ships character maps and standard-font data separately, and
 neither is served. A PDF that needs them (CJK text, standard fonts it does not
 embed) is drawn with the browser's fonts, or its text may be missing. The one
 Arabic World Bank report tried needed neither. A link inside a PDF cannot be
@@ -387,9 +431,11 @@ Two levels, and no test needs the real API, a model or a database.
 
 The API is replaced by a stand-in, `e2e/fake-api.mts`, a small server that
 Playwright starts beside the app and that answers with the recorded streams in
-`e2e/mocks.ts`, and with PDFs for the citation panel made in
-`e2e/documents.ts`: each page says which page it is, so a test can see which
-one is shown. The app is pointed at it by `API_URL`, the setting that points
+`e2e/mocks.ts`, and with PDFs and a spreadsheet's rows for the citation panel
+made in `e2e/documents.ts`: each page of a PDF says which page it is, so a test
+can see which one is shown, and the sheet has an Arabic name, an empty row and
+a negative number, so the encoding, the skipped row and the number's
+direction are all in the tests. The app is pointed at it by `API_URL`, the setting that points
 it at the real API, so the forwarding is in every test. Playwright's
 `page.route` is not used for this: it only sees what the browser sends, and
 the browser never calls the API.
@@ -401,8 +447,9 @@ the browser never calls the API.
 - The stand-in refuses a request that carries a cookie, so a test fails if the
   app starts passing the visitor's on, and one without the service credential,
   so every chat test fails if the app stops sending it. It also refuses a
-  document id the manifest could not hold, so a test of an address typed by
-  hand fails if the app passes one on.
+  document id the manifest could not hold, a sheet name with a `/` in it and
+  rows that are not a range, so a test of an address typed by hand fails if
+  the app passes one on.
 - The app is started with the test settings in `e2e/settings.ts`. A setup step
   (`e2e/sign-in.setup.ts`) signs in once through the sign-in page and keeps the
   session for the other tests; a test that must start signed out says so with

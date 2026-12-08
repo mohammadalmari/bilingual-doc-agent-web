@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { pageName, shownTitle } from "@/lib/citation";
-import type { Citation, PageLocator } from "@/lib/stream-contract";
+import { pageName, rowsName, shownTitle } from "@/lib/citation";
+import type {
+  Citation,
+  PageLocator,
+  SheetLocator,
+} from "@/lib/stream-contract";
 
 const text = {
   page: "page {page}",
@@ -96,5 +100,20 @@ describe("shownTitle", () => {
     expect(shownTitle(citation({ en: null, ar: null }), "en")).toEqual({
       text: "annual-report-2023",
     });
+  });
+});
+
+function sheet(first_row: number, last_row: number): SheetLocator {
+  return { type: "sheet", sheet: "Tariffs", first_row, last_row };
+}
+
+describe("rowsName", () => {
+  const rows = { row: "row {range}", rows: "rows {range}" };
+
+  it.each([
+    ["a range", sheet(4, 9), "rows 4–9"],
+    ["one row", sheet(4, 4), "row 4"],
+  ])("names %s", (_name, cited, named) => {
+    expect(rowsName(cited, rows)).toBe(named);
   });
 });

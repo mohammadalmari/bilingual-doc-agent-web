@@ -8,7 +8,8 @@ import type { InterfaceLanguage } from "@/lib/interface-language";
  * needs, so the browser is sent one language, not both.
  *
  * `{page}` in an entry is where the component that shows it puts a number,
- * and `{label}` where it puts a page label.
+ * `{label}` where it puts a page label, and `{range}` where it puts a sheet
+ * citation's rows (`4–9`).
  */
 export type Dictionary = {
   metadata: { title: string; description: string };
@@ -37,7 +38,16 @@ export type Dictionary = {
     steps: { searching: string; answering: string; other: string };
     page: string;
     pageWithLabel: string;
-    citationPanel: { close: string; loading: string; failed: string };
+    row: string;
+    rows: string;
+    citationPanel: {
+      close: string;
+      loading: string;
+      failed: string;
+      rowNumber: string;
+      noRows: string;
+      truncated: string;
+    };
     refusalTitle: string;
     errorTitle: string;
     failed: string;
@@ -81,10 +91,16 @@ const dictionaries = {
       },
       page: "page {page}",
       pageWithLabel: "page {label} (page {page} of the file)",
+      row: "row {range}",
+      rows: "rows {range}",
       citationPanel: {
         close: "Close the document",
         loading: "Loading the document",
         failed: "The document could not be loaded. Close it and try again.",
+        rowNumber: "Row",
+        noRows: "The cited rows are empty in the sheet.",
+        truncated:
+          "Only the first rows of the cited range are shown: it has too many to show here.",
       },
       refusalTitle: "Not found in the documents",
       errorTitle: "This question could not be answered",
@@ -127,10 +143,16 @@ const dictionaries = {
       },
       page: "صفحة {page}",
       pageWithLabel: "صفحة {label} (الصفحة {page} من الملف)",
+      row: "الصف {range}",
+      rows: "الصفوف {range}",
       citationPanel: {
         close: "إغلاق المستند",
         loading: "جارٍ تحميل المستند",
         failed: "تعذّر تحميل المستند. أغلقه ثم حاول مرة أخرى.",
+        rowNumber: "الصف",
+        noRows: "الصفوف المذكورة فارغة في الورقة.",
+        truncated:
+          "تُعرض الصفوف الأولى فقط من النطاق المذكور، فهو أطول من أن يُعرض هنا.",
       },
       refusalTitle: "لم يُعثر على الإجابة في المستندات",
       errorTitle: "تعذّرت الإجابة عن هذا السؤال",
