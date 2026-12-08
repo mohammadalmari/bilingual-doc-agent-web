@@ -1,5 +1,6 @@
 import type { Turn } from "@/lib/conversation";
-import type { AnswerEvent, Citation } from "@/lib/stream-contract";
+import { type ReportSections, reportSections } from "@/lib/report";
+import type { AnswerEvent, Citation, Report } from "@/lib/stream-contract";
 
 /** A piece of an answer in the order it is read: text, or a citation. */
 export type AnswerPart =
@@ -11,7 +12,7 @@ export type AnswerPart =
  * - `streaming`: events are arriving. `parts` is what has been streamed so
  *   far and may still be withdrawn.
  * - `final`: the complete answer. Only this is an answer a person can rely
- *   on (ADR 2).
+ *   on (ADR 2). `report` is set when it is a drafted report.
  * - `refusal`: the documents do not contain the answer. The message is the
  *   API's, in the language of the question.
  * - `error`: the API said the question could not be answered. Its message
@@ -21,7 +22,7 @@ export type AnswerPart =
  */
 export type Answer =
   | { phase: "streaming"; step: string | null; parts: AnswerPart[] }
-  | { phase: "final"; parts: AnswerPart[] }
+  | { phase: "final"; parts: AnswerPart[]; report: ReportSections | null }
   | { phase: "refusal"; message: string }
   | { phase: "error"; message: string }
   | { phase: "failed" };
@@ -65,7 +66,7 @@ export function applyEvent(answer: Answer, event: AnswerEvent): Answer {
       }
       // Replaces everything streamed: a sentence whose citations did not
       // hold was streamed and is not in `final`.
-      return { phase: "final", parts: finalParts(event.data) };
+      return finalAnswer(event.data);
     case "error":
       // What was streamed before an error is not an answer. It goes.
       return { phase: "error", message: event.data.message };
@@ -79,7 +80,7 @@ export function applyEvent(answer: Answer, event: AnswerEvent): Answer {
 export function turnAnswer(turn: Turn): Answer {
   return turn.refusal
     ? { phase: "refusal", message: turn.answer }
-    : { phase: "final", parts: finalParts(turn) };
+    : finalAnswer(turn);
 }
 
 /** The answer when the stream ends: an unfinished one has failed. */
@@ -87,11 +88,25 @@ export function endStream(answer: Answer): Answer {
   return answer.phase === "streaming" ? { phase: "failed" } : answer;
 }
 
-function finalParts(final: {
+type Final = {
   answer: string;
   sentences: { text: string; handles: string[] }[];
   citations: Citation[];
-}): AnswerPart[] {
+  report: Report | null;
+};
+
+function finalAnswer(final: Final): Answer {
+  return {
+    phase: "final",
+    parts: finalParts(final),
+    report:
+      final.report === null
+        ? null
+        : reportSections(final.report, final.citations),
+  };
+}
+
+function finalParts(final: Final): AnswerPart[] {
   // An answer with no sentences is still shown, as the text it came with.
   if (final.sentences.length === 0) {
     return final.answer ? [{ type: "text", text: final.answer }] : [];

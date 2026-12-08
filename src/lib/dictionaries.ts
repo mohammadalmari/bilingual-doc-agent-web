@@ -48,6 +48,15 @@ export type Dictionary = {
       noRows: string;
       truncated: string;
     };
+    report: {
+      download: string;
+      // The downloaded file's name.
+      fileName: string;
+      // A citation as the file writes it: `{document}` and `{locator}` go
+      // in it. Citations of one paragraph are joined by the separator.
+      citation: string;
+      citationSeparator: string;
+    };
     refusalTitle: string;
     errorTitle: string;
     failed: string;
@@ -116,6 +125,12 @@ const dictionaries = {
         truncated:
           "Only the first rows of the cited range are shown: it has too many to show here.",
       },
+      report: {
+        download: "Download the report as Markdown",
+        fileName: "report.md",
+        citation: "{document}, {locator}",
+        citationSeparator: "; ",
+      },
       refusalTitle: "Not found in the documents",
       errorTitle: "This question could not be answered",
       failed:
@@ -181,6 +196,12 @@ const dictionaries = {
         noRows: "الصفوف المذكورة فارغة في الورقة.",
         truncated:
           "تُعرض الصفوف الأولى فقط من النطاق المذكور، فهو أطول من أن يُعرض هنا.",
+      },
+      report: {
+        download: "تنزيل التقرير بصيغة Markdown",
+        fileName: "تقرير.md",
+        citation: "{document}، {locator}",
+        citationSeparator: "؛ ",
       },
       refusalTitle: "لم يُعثر على الإجابة في المستندات",
       errorTitle: "تعذّرت الإجابة عن هذا السؤال",

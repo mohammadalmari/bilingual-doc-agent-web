@@ -25,6 +25,7 @@ const final = {
   citations: [citation],
   usage: null,
   thread_id: "0b7e2f4c-6a1d-4c39-9f0e-5d2a8c1b7e01",
+  report: null,
 };
 
 describe("parseAnswerEvent", () => {
@@ -43,6 +44,7 @@ describe("parseAnswerEvent", () => {
         citations: [],
         usage: null,
         thread_id: null,
+        report: null,
       },
     ],
     ["error", { message: "Something went wrong." }],
@@ -59,6 +61,40 @@ describe("parseAnswerEvent", () => {
     expect(
       parseAnswerEvent("final", JSON.stringify(keptNowhere))
     ).toMatchObject({ data: { thread_id: null } });
+  });
+
+  it("reads a drafted report's sections, with direction overrides taken out", () => {
+    const report = {
+      sections: [
+        {
+          heading: "Leakage\u202E",
+          paragraphs: [{ text: "Leakage\u202E fell.", handles: ["P1"] }],
+        },
+      ],
+    };
+
+    expect(
+      parseAnswerEvent("final", JSON.stringify({ ...final, report }))
+    ).toMatchObject({
+      data: {
+        report: {
+          sections: [
+            {
+              heading: "Leakage",
+              paragraphs: [{ text: "Leakage fell.", handles: ["P1"] }],
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it("reads a final with no report, from an API older than reports, as no report", () => {
+    const { report: _none, ...older } = final;
+
+    expect(parseAnswerEvent("final", JSON.stringify(older))).toMatchObject({
+      data: { report: null },
+    });
   });
 
   it("reads a step it has no name for, so that it can still be shown", () => {
@@ -122,6 +158,31 @@ describe("parseAnswerEvent", () => {
       "a final whose thread id is not text",
       "final",
       JSON.stringify({ ...final, thread_id: 7 }),
+    ],
+    [
+      "a final whose report has no sections",
+      "final",
+      JSON.stringify({ ...final, report: {} }),
+    ],
+    [
+      "a final whose report section has no heading",
+      "final",
+      JSON.stringify({
+        ...final,
+        report: { sections: [{ paragraphs: [] }] },
+      }),
+    ],
+    [
+      "a final whose report paragraph has no handles",
+      "final",
+      JSON.stringify({
+        ...final,
+        report: {
+          sections: [
+            { heading: "Leakage", paragraphs: [{ text: "Leakage fell." }] },
+          ],
+        },
+      }),
     ],
     [
       "a final with a citation that is not one",

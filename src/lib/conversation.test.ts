@@ -95,6 +95,7 @@ describe("parseConversation", () => {
           answer: "Leakage fell.",
           sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
           citations: [citation],
+          report: null,
         },
         {
           question: refused.question,
@@ -102,6 +103,7 @@ describe("parseConversation", () => {
           answer: refused.answer,
           sentences: [],
           citations: [],
+          report: null,
         },
       ],
     });
@@ -135,6 +137,34 @@ describe("parseConversation", () => {
     });
   });
 
+  it("keeps a drafted report's sections, with direction overrides taken out", () => {
+    const report = {
+      sections: [
+        {
+          heading: "Leakage\u202E",
+          paragraphs: [{ text: "Leakage fell.\u202E", handles: ["P1"] }],
+        },
+      ],
+    };
+
+    expect(
+      parseConversation({ thread_id: THREAD, turns: [{ ...answered, report }] })
+    ).toMatchObject({
+      turns: [
+        {
+          report: {
+            sections: [
+              {
+                heading: "Leakage",
+                paragraphs: [{ text: "Leakage fell.", handles: ["P1"] }],
+              },
+            ],
+          },
+        },
+      ],
+    });
+  });
+
   it.each([
     ["no thread id", { turns: [answered] }],
     ["no turns", { thread_id: THREAD }],
@@ -152,6 +182,10 @@ describe("parseConversation", () => {
         thread_id: THREAD,
         turns: [{ ...answered, sentences: [{ text: "Leakage fell." }] }],
       },
+    ],
+    [
+      "a turn whose report is not one",
+      { thread_id: THREAD, turns: [{ ...answered, report: { sections: 1 } }] },
     ],
     [
       "a turn with no question",

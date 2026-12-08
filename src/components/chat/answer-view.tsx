@@ -1,10 +1,12 @@
 import type { Answer } from "@/lib/answer";
 import type { Dictionary } from "@/lib/dictionaries";
 import type { InterfaceLanguage } from "@/lib/interface-language";
+import { streamedReport } from "@/lib/report";
 import type { Citation } from "@/lib/stream-contract";
 
 import { CitationChip } from "@/components/chat/citation-chip";
 import { MessageText } from "@/components/chat/message-text";
+import { ReportView } from "@/components/chat/report-view";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -73,6 +75,10 @@ export function AnswerView({
     );
   }
 
+  // A drafted report is shown as its sections, while it is streamed too.
+  const report =
+    answer.phase === "final" ? answer.report : streamedReport(answer.parts);
+
   return (
     <>
       {answer.phase === "streaming" && (
@@ -95,23 +101,36 @@ export function AnswerView({
           aria-busy={answer.phase === "streaming"}
         >
           {/* `dir="auto"`: an answer reads in the direction of its own
-              text, whatever the interface language is. */}
-          <BubbleContent render={<p dir="auto" />}>
-            {answer.parts.map((part, index) =>
-              part.type === "text" ? (
-                <MessageText key={index} text={part.text} />
-              ) : (
-                <CitationChip
-                  // Parts are only ever appended, or replaced all at once.
-                  key={index}
-                  citation={part.citation}
-                  language={language}
-                  text={text}
-                  onOpen={onOpenCitation}
-                />
-              )
-            )}
-          </BubbleContent>
+              text, whatever the interface language is. A report's headings
+              and paragraphs each do. */}
+          {report !== null ? (
+            <BubbleContent render={<div />}>
+              <ReportView
+                sections={report}
+                final={answer.phase === "final"}
+                language={language}
+                text={text}
+                onOpenCitation={onOpenCitation}
+              />
+            </BubbleContent>
+          ) : (
+            <BubbleContent render={<p dir="auto" />}>
+              {answer.parts.map((part, index) =>
+                part.type === "text" ? (
+                  <MessageText key={index} text={part.text} />
+                ) : (
+                  <CitationChip
+                    // Parts are only ever appended, or replaced all at once.
+                    key={index}
+                    citation={part.citation}
+                    language={language}
+                    text={text}
+                    onOpen={onOpenCitation}
+                  />
+                )
+              )}
+            </BubbleContent>
+          )}
         </Bubble>
       )}
     </>

@@ -150,6 +150,69 @@ export function answer(
         citations: [...cited.values()],
         usage: { input_tokens: 1700, output_tokens: 160 },
         thread_id: threadId,
+        report: null,
+      },
+    },
+  ];
+}
+
+type RecordedSection = { heading: string; paragraphs: RecordedSentence[] };
+
+/**
+ * The events of a drafted report, as the API sends them: a search for each
+ * section, then each paragraph as one `token` of its Markdown (the
+ * section's heading before its first one) and its citations, then `final`
+ * with the report's sections.
+ */
+export function report(
+  sections: RecordedSection[],
+  threadId: string = threads.answered
+): AnswerEvent[] {
+  const cited = new Map<string, Citation>();
+  const tokens: AnswerEvent[] = [];
+  let markdown = "";
+  sections.forEach((section, sectionIndex) => {
+    section.paragraphs.forEach((paragraph, index) => {
+      const opening =
+        index > 0
+          ? "\n\n"
+          : `${sectionIndex > 0 ? "\n\n" : ""}## ${section.heading}\n\n`;
+      markdown += opening + paragraph.text;
+      tokens.push({ event: "token", data: { text: opening + paragraph.text } });
+      for (const each of paragraph.cites) {
+        cited.set(each.handle, each);
+        tokens.push({ event: "citation", data: each });
+      }
+    });
+  });
+  const sentence = (paragraph: RecordedSentence) => ({
+    text: paragraph.text,
+    handles: paragraph.cites.map((each) => each.handle),
+  });
+  return [
+    ...sections.map((): AnswerEvent => ({
+      event: "status",
+      data: { step: "searching" },
+    })),
+    { event: "status", data: { step: "answering" } },
+    ...tokens,
+    {
+      event: "final",
+      data: {
+        refusal: false,
+        answer: markdown,
+        sentences: sections.flatMap((section) =>
+          section.paragraphs.map(sentence)
+        ),
+        citations: [...cited.values()],
+        usage: { input_tokens: 9000, output_tokens: 1200 },
+        thread_id: threadId,
+        report: {
+          sections: sections.map((section) => ({
+            heading: section.heading,
+            paragraphs: section.paragraphs.map(sentence),
+          })),
+        },
       },
     },
   ];
@@ -182,6 +245,7 @@ export function refusal(
         citations: [],
         usage: null,
         thread_id: threads.answered,
+        report: null,
       },
     },
   ];
@@ -212,6 +276,10 @@ export const FAILED = "Something went wrong while answering. Please try again.";
 export const markup = {
   text: `<img src=x onerror="document.title='broken'"> and <b>bold</b>.`,
   title: `<script>document.title='broken'</script>`,
+  // Markdown a report's renderer must not follow: a link that runs script
+  // and an image fetched from elsewhere.
+  link: "[the source](javascript:document.title='broken')",
+  image: "![](https://example.com/track.png)",
 };
 
 /** What each recorded question is, for the tests to ask by name. */
@@ -240,6 +308,9 @@ export const questions = {
   followUp: "And in 2022?",
   // Answered only in the reopened conversation.
   reopenedFollowUp: "And how long is the network now?",
+  report: "Write a report on water loss.",
+  reportArabic: "اكتب تقريراً عن فاقد المياه.",
+  reportMarkup: "What if a report contains markup?",
 } as const;
 
 // U+202E, right-to-left override: everything after it in the paragraph is
@@ -262,6 +333,32 @@ export const sentences = {
   lost2022: "In 2022 it lost 21 percent.",
   networkNow: "The network is now 2,400 kilometres long.",
 } as const;
+
+/** The sections of the recorded reports, as their headings and paragraphs. */
+export const reports = {
+  english: [
+    {
+      heading: "Leakage",
+      paragraphs: [
+        { text: sentences.leakage, cites: [citation("P1", 4)] },
+        { text: sentences.lost2022, cites: [citation("P2", 5)] },
+      ],
+    },
+    {
+      heading: "Tariffs",
+      paragraphs: [{ text: sentences.tariff, cites: [sheetCitation] }],
+    },
+  ],
+  arabic: [
+    {
+      heading: "التسرب",
+      paragraphs: [
+        { text: sentences.arabicLeakage, cites: [citation("P1", 4)] },
+        { text: sentences.mixedNetwork, cites: [citation("P2", 7)] },
+      ],
+    },
+  ],
+} satisfies Record<string, RecordedSection[]>;
 
 const recordings: Record<string, Recording> = {
   [questions.english]: {
@@ -391,6 +488,29 @@ const recordings: Record<string, Recording> = {
       threads.started
     ),
   },
+  [questions.report]: {
+    kind: "stream",
+    holdBeforeLast: true,
+    events: report(reports.english),
+  },
+  [questions.reportArabic]: {
+    kind: "stream",
+    events: report(reports.arabic),
+  },
+  [questions.reportMarkup]: {
+    kind: "stream",
+    events: report([
+      {
+        heading: markup.title,
+        paragraphs: [
+          {
+            text: `${markup.text} ${markup.link} ${markup.image}`,
+            cites: [citation("P1", 4)],
+          },
+        ],
+      },
+    ]),
+  },
   [questions.reopenedFollowUp]: {
     kind: "stream",
     threadId: threads.reopened,
@@ -422,6 +542,7 @@ function answeredTurn(question: string, sentences: RecordedSentence[]): Turn {
       handles: sentence.cites.map((each) => each.handle),
     })),
     citations: [...cited.values()],
+    report: null,
   };
 }
 
@@ -432,6 +553,7 @@ function refusedTurn(question: string, message: string): Turn {
     answer: message,
     sentences: [],
     citations: [],
+    report: null,
   };
 }
 
