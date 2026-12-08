@@ -49,6 +49,7 @@ export const interfaceText = {
     conversationsTitle: "Earlier conversations",
     newConversation: "New conversation",
     conversationNotFound: "This conversation was not found. Start a new one.",
+    downloadReport: "Download the report as Markdown",
   },
   ar: {
     direction: "rtl",
@@ -81,6 +82,7 @@ export const interfaceText = {
     conversationsTitle: "المحادثات السابقة",
     newConversation: "محادثة جديدة",
     conversationNotFound: "لم يُعثر على هذه المحادثة. ابدأ محادثة جديدة.",
+    downloadReport: "تنزيل التقرير بصيغة Markdown",
   },
 } as const;
 
@@ -230,6 +232,21 @@ export const pages: PageUnderTest[] = [
           await ask(page, language, questions.longTitle);
           await expect(conversation(page).getByText("112")).toBeVisible();
           await expect(conversation(page).getByRole("status")).toBeHidden();
+        },
+      },
+      {
+        name: "a drafted report, ready to download",
+        reach: async (page, language) => {
+          await ask(
+            page,
+            language,
+            language === "ar" ? questions.reportArabic : questions.report
+          );
+          await expect(
+            page.getByRole("button", {
+              name: interfaceText[language].downloadReport,
+            })
+          ).toBeVisible();
         },
       },
       {

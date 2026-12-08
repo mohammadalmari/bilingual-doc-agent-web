@@ -70,9 +70,9 @@ src/
                      the list of earlier conversations, and one with its
                      turns, from the API
   components/
-    chat/            the chat: the question box, an answer, a citation chip,
-                     the citation panel, its PDF viewer and its sheet table,
-                     the list of earlier conversations
+    chat/            the chat: the question box, an answer, a drafted report,
+                     a citation chip, the citation panel, its PDF viewer and
+                     its sheet table, the list of earlier conversations
     language-switch.tsx
                      the link to the other interface language
     sign-in-form.tsx, sign-out-button.tsx
@@ -82,7 +82,8 @@ src/
                      and languages, number isolation, the API's address,
                      the demo login's settings and session, how a citation's
                      title and page are named, documents' ids and addresses,
-                     conversations and their parsing
+                     conversations and their parsing, a report's sections
+                     and its Markdown file
   test/              setup for the unit tests
   instrumentation.ts stops a production server that lacks its settings
   proxy.ts           sends `/` to the browser's interface language, and a
@@ -306,8 +307,48 @@ they were. "New conversation" starts an empty one.
 
 Limits: the API lists the latest 50 conversations, with no next page; none
 can be deleted; and with one shared login, everyone who signs in sees every
-conversation. A report (`report` in `final`) is shown as its sentences, like
-any answer, until ticket 32.
+conversation.
+
+## Reports
+
+Asked for a report on a topic, the agent drafts one: sections, each a
+heading and paragraphs, every paragraph cited. The chat shows it as headings
+and paragraphs with citation chips after each paragraph, and once it is
+complete a button saves it as a Markdown file.
+
+- **The headings and paragraphs come from the report's structure, not from
+  its Markdown** (`report` in `final`; `src/lib/report.ts`). The model's
+  text is rendered as text, as an answer's is: no Markdown is parsed, so
+  raw HTML, a `javascript:` link or a remote image in what it wrote is shown
+  as the characters it wrote. Rejected: a Markdown renderer with a
+  sanitiser, a dependency whose only work would be undoing what the API
+  already gives as structure. Inline marks (`**bold**`) show as typed.
+- **While it is written, the streamed Markdown is read into the same
+  sections** (`streamedReport`): a stream whose text opens with `## ` is a
+  report, each `## ` line a heading and each block a paragraph, its chips
+  after it. The API streams a paragraph only once it is whole and cited,
+  and the `final` replaces it all as for any answer.
+- **Each heading and paragraph takes its direction from its own text**
+  (`src/components/chat/report-view.tsx`), as a message does: an English
+  report in the Arabic interface reads left to right.
+- **The chips are the chips of an answer** and open the panel the same way.
+- **The download is offered only once the report is final**: before it, the
+  report may still lose a paragraph. It is made in the browser from the
+  report the page already has, with no request (`reportMarkdown`). Each
+  paragraph is followed by its citations written out as its chips name them,
+  in the interface language: `(Annual Report 2023, page 4)`,
+  `(التقرير السنوي 2023، صفحة 4)`; a sheet's rows are isolated left to
+  right with U+2066 and U+2069, as on the chip, so that `3–6` is not drawn
+  `6–3` in an Arabic line. The model's text is escaped in the file
+  (`<`, `[`, `` ` ``, and a mark that would open a block at a line's start),
+  so that it stays text wherever the file is opened. The file is
+  `report.md`, or `تقرير.md` in the Arabic interface.
+- **A reopened conversation shows its reports the same way**: the API keeps
+  `report` with each turn.
+
+Limits: no Word or PDF export and no editing (the spec leaves both out),
+and the file has no title line, since the API sends the report's topic only
+as the question.
 
 ## Language and direction
 

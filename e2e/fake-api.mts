@@ -132,7 +132,6 @@ function sendConversations(
   const timed = (turn: object, index: number) => ({
     ...turn,
     position: index + 1,
-    report: null,
     asked_at: "2026-12-06T14:00:00Z",
   });
   let body: unknown;

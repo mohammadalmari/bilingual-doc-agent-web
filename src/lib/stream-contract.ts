@@ -42,6 +42,12 @@ export type Citation = {
 
 export type Sentence = { text: string; handles: string[] };
 
+/** One section of a drafted report: its heading and its cited paragraphs. */
+export type ReportSection = { heading: string; paragraphs: Sentence[] };
+
+/** A drafted report: the sections the documents support, in order. */
+export type Report = { sections: ReportSection[] };
+
 export type Usage = { input_tokens: number; output_tokens: number };
 
 export type Step = "searching" | "answering";
@@ -69,6 +75,9 @@ export type FinalEvent = {
     // The conversation this answer was kept in: sent with the next
     // question, it makes that one a follow-up.
     thread_id: string | null;
+    // Set only for a drafted report: `answer` is then its Markdown, and
+    // `sentences` its paragraphs in order.
+    report: Report | null;
   };
 };
 
@@ -145,6 +154,42 @@ export function isSentence(value: unknown): value is Sentence {
   );
 }
 
+function isReport(value: unknown): value is Report {
+  return (
+    isObject(value) &&
+    Array.isArray(value.sections) &&
+    value.sections.every(
+      (section) =>
+        isObject(section) &&
+        typeof section.heading === "string" &&
+        Array.isArray(section.paragraphs) &&
+        section.paragraphs.every(isSentence)
+    )
+  );
+}
+
+/**
+ * A report as it may be shown: null when there is none (absent, from an API
+ * older than reports), undefined when it is not a report's shape.
+ */
+export function shownReport(value: unknown): Report | null | undefined {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isReport(value)) {
+    return undefined;
+  }
+  return {
+    sections: value.sections.map(({ heading, paragraphs }) => ({
+      heading: shown(heading),
+      paragraphs: paragraphs.map(({ text, handles }) => ({
+        text: shown(text),
+        handles,
+      })),
+    })),
+  };
+}
+
 function isUsage(value: unknown): value is Usage {
   return (
     isObject(value) &&
@@ -219,8 +264,11 @@ export function parseAnswerEvent(
         : null;
     case "citation":
       return isCitation(parsed) ? { event, data: shownCitation(parsed) } : null;
-    case "final":
-      return typeof parsed.refusal === "boolean" &&
+    case "final": {
+      // `undefined` when it is there and not a report.
+      const report = shownReport(parsed.report);
+      return report !== undefined &&
+        typeof parsed.refusal === "boolean" &&
         typeof parsed.answer === "string" &&
         Array.isArray(parsed.sentences) &&
         parsed.sentences.every(isSentence) &&
@@ -244,9 +292,11 @@ export function parseAnswerEvent(
               usage: parsed.usage,
               thread_id:
                 (parsed.thread_id as string | null | undefined) ?? null,
+              report,
             },
           }
         : null;
+    }
     case "error":
       return typeof parsed.message === "string"
         ? { event, data: { message: shown(parsed.message) } }

@@ -13,9 +13,11 @@ import {
   isObject,
   isSentence,
   isThreadId,
+  type Report,
   type Sentence,
   shown,
   shownCitation,
+  shownReport,
 } from "@/lib/stream-contract";
 
 /** An earlier conversation, as the list shows it. */
@@ -36,6 +38,8 @@ export type Turn = {
   answer: string;
   sentences: Sentence[];
   citations: Citation[];
+  // A drafted report's sections; null for an answer or a refusal.
+  report: Report | null;
 };
 
 export type Conversation = { thread_id: string; turns: Turn[] };
@@ -61,8 +65,13 @@ function summary(value: unknown): ConversationSummary | null {
 }
 
 function turn(value: unknown): Turn | null {
+  if (!isObject(value)) {
+    return null;
+  }
+  // `undefined` when it is there and not a report.
+  const report = shownReport(value.report);
   if (
-    !isObject(value) ||
+    report === undefined ||
     typeof value.question !== "string" ||
     typeof value.refusal !== "boolean" ||
     typeof value.answer !== "string" ||
@@ -82,6 +91,7 @@ function turn(value: unknown): Turn | null {
       handles,
     })),
     citations: value.citations.map(shownCitation),
+    report,
   };
 }
 

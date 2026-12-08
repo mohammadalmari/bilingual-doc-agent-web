@@ -81,12 +81,14 @@ describe("applyEvent", () => {
           citations: [p1],
           usage: null,
           thread_id: null,
+          report: null,
         },
       }
     );
 
     expect(answer).toEqual({
       phase: "final",
+      report: null,
       parts: [
         { type: "text", text: "Leakage fell." },
         { type: "citation", citation: p1 },
@@ -107,17 +109,56 @@ describe("applyEvent", () => {
         citations: [p1, p2],
         usage: null,
         thread_id: null,
+        report: null,
       },
     });
 
     expect(answer).toEqual({
       phase: "final",
+      report: null,
       parts: [
         { type: "text", text: "Leakage fell." },
         { type: "citation", citation: p1 },
         { type: "citation", citation: p2 },
         { type: "text", text: " The network grew." },
         { type: "citation", citation: p2 },
+      ],
+    });
+  });
+
+  it("replaces a streamed report with the final report's sections", () => {
+    const answer = after(
+      token("## Leakage\n\nLeakage fell."),
+      { event: "citation", data: p1 },
+      token("\n\nLeakage will reach zero."),
+      {
+        event: "final",
+        data: {
+          refusal: false,
+          answer: "## Leakage\n\nLeakage fell.",
+          sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
+          citations: [p1],
+          usage: null,
+          thread_id: null,
+          report: {
+            sections: [
+              {
+                heading: "Leakage",
+                paragraphs: [{ text: "Leakage fell.", handles: ["P1"] }],
+              },
+            ],
+          },
+        },
+      }
+    );
+
+    expect(answer).toMatchObject({
+      phase: "final",
+      report: [
+        {
+          heading: "Leakage",
+          paragraphs: [{ text: "Leakage fell.", citations: [p1] }],
+        },
       ],
     });
   });
@@ -132,11 +173,13 @@ describe("applyEvent", () => {
         citations: [p1],
         usage: null,
         thread_id: null,
+        report: null,
       },
     });
 
     expect(answer).toEqual({
       phase: "final",
+      report: null,
       parts: [{ type: "text", text: "Leakage fell." }],
     });
   });
@@ -151,11 +194,13 @@ describe("applyEvent", () => {
         citations: [],
         usage: null,
         thread_id: null,
+        report: null,
       },
     });
 
     expect(answer).toEqual({
       phase: "final",
+      report: null,
       parts: [{ type: "text", text: "No answer." }],
     });
   });
@@ -173,6 +218,7 @@ describe("applyEvent", () => {
           citations: [],
           usage: null,
           thread_id: null,
+          report: null,
         },
       }
     );
@@ -208,6 +254,7 @@ describe("applyEvent", () => {
           citations: [],
           usage: null,
           thread_id: null,
+          report: null,
         },
       }),
     ],
@@ -222,6 +269,7 @@ describe("applyEvent", () => {
           citations: [],
           usage: null,
           thread_id: null,
+          report: null,
         },
       }),
     ],
@@ -259,15 +307,45 @@ describe("turnAnswer", () => {
         { text: "The network grew.", handles: ["P2"] },
       ],
       citations: [p1, p2],
+      report: null,
     });
 
     expect(answer).toEqual({
       phase: "final",
+      report: null,
       parts: [
         { type: "text", text: "Leakage fell." },
         { type: "citation", citation: p1 },
         { type: "text", text: " The network grew." },
         { type: "citation", citation: p2 },
+      ],
+    });
+  });
+
+  it("shows a kept report as its sections, each paragraph with its citations", () => {
+    const answer = turnAnswer({
+      question: "Write a report on leakage.",
+      refusal: false,
+      answer: "## Leakage\n\nLeakage fell.",
+      sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
+      citations: [p1],
+      report: {
+        sections: [
+          {
+            heading: "Leakage",
+            paragraphs: [{ text: "Leakage fell.", handles: ["P1"] }],
+          },
+        ],
+      },
+    });
+
+    expect(answer).toMatchObject({
+      phase: "final",
+      report: [
+        {
+          heading: "Leakage",
+          paragraphs: [{ text: "Leakage fell.", citations: [p1] }],
+        },
       ],
     });
   });
@@ -279,6 +357,7 @@ describe("turnAnswer", () => {
       answer: "The documents do not contain an answer to this question.",
       sentences: [],
       citations: [],
+      report: null,
     });
 
     expect(answer).toEqual({
