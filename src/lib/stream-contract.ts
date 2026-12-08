@@ -66,6 +66,9 @@ export type FinalEvent = {
     sentences: Sentence[];
     citations: Citation[];
     usage: Usage | null;
+    // The conversation this answer was kept in: sent with the next
+    // question, it makes that one a follow-up.
+    thread_id: string | null;
   };
 };
 
@@ -76,7 +79,16 @@ export type AnswerEvent =
 
 type Json = Record<string, unknown>;
 
-function isObject(value: unknown): value is Json {
+// What the API makes a thread id: a UUID, written in lower case.
+const THREAD_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Whether `value` could be a conversation's thread id. */
+export function isThreadId(value: unknown): value is string {
+  return typeof value === "string" && THREAD_ID.test(value);
+}
+
+export function isObject(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -108,7 +120,7 @@ function isLocator(value: unknown): value is Locator {
   }
 }
 
-function isCitation(value: unknown): value is Citation {
+export function isCitation(value: unknown): value is Citation {
   if (!isObject(value)) {
     return false;
   }
@@ -124,7 +136,7 @@ function isCitation(value: unknown): value is Citation {
   );
 }
 
-function isSentence(value: unknown): value is Sentence {
+export function isSentence(value: unknown): value is Sentence {
   return (
     isObject(value) &&
     typeof value.text === "string" &&
@@ -149,7 +161,7 @@ function isUsage(value: unknown): value is Usage {
 const DIRECTION_FORMATTING = /[\u202A-\u202E\u2066-\u2069]/g;
 
 /** Text from the model or a document, as it may be shown. */
-function shown(text: string): string {
+export function shown(text: string): string {
   return text.replace(DIRECTION_FORMATTING, "");
 }
 
@@ -166,7 +178,7 @@ function shownLocator(locator: Locator): Locator {
   };
 }
 
-function shownCitation(citation: Citation): Citation {
+export function shownCitation(citation: Citation): Citation {
   const { en, ar } = citation.document_title;
   return {
     ...citation,
@@ -214,7 +226,11 @@ export function parseAnswerEvent(
         parsed.sentences.every(isSentence) &&
         Array.isArray(parsed.citations) &&
         parsed.citations.every(isCitation) &&
-        (parsed.usage === null || isUsage(parsed.usage))
+        (parsed.usage === null || isUsage(parsed.usage)) &&
+        // Absent where the API keeps no conversation.
+        (parsed.thread_id === undefined ||
+          parsed.thread_id === null ||
+          isThreadId(parsed.thread_id))
         ? {
             event,
             data: {
@@ -226,6 +242,8 @@ export function parseAnswerEvent(
               })),
               citations: parsed.citations.map(shownCitation),
               usage: parsed.usage,
+              thread_id:
+                (parsed.thread_id as string | null | undefined) ?? null,
             },
           }
         : null;

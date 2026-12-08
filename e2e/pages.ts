@@ -10,7 +10,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import { pageText, tariffSheetName } from "./documents.ts";
-import { questions } from "./mocks.ts";
+import { questions, threads } from "./mocks.ts";
 
 export const languages = ["en", "ar"] as const;
 
@@ -45,6 +45,10 @@ export const interfaceText = {
     signIn: "Sign in",
     wrongCredential: "The username or password is wrong.",
     signOut: "Sign out",
+    conversations: "Conversations",
+    conversationsTitle: "Earlier conversations",
+    newConversation: "New conversation",
+    conversationNotFound: "This conversation was not found. Start a new one.",
   },
   ar: {
     direction: "rtl",
@@ -73,13 +77,31 @@ export const interfaceText = {
     signIn: "تسجيل الدخول",
     wrongCredential: "اسم المستخدم أو كلمة المرور غير صحيحة.",
     signOut: "تسجيل الخروج",
+    conversations: "المحادثات",
+    conversationsTitle: "المحادثات السابقة",
+    newConversation: "محادثة جديدة",
+    conversationNotFound: "لم يُعثر على هذه المحادثة. ابدأ محادثة جديدة.",
   },
 } as const;
 
+/** The question box of the chat on the screen. */
+export function questionBox(page: Page, language: Language) {
+  // By role, which leaves out a chat page Next.js keeps hidden after it is
+  // left (see "Conversations" in the README); a label would find its box too.
+  return page.getByRole("textbox", {
+    name: interfaceText[language].questionLabel,
+  });
+}
+
 /** Types a question into the chat and sends it. */
 export async function ask(page: Page, language: Language, question: string) {
-  const box = page.getByLabel(interfaceText[language].questionLabel);
+  const box = questionBox(page, language);
   await box.fill(question);
+  // As a person would: Send stays disabled until the last answer's stream
+  // has closed, a moment after its `final` is shown.
+  await expect(
+    page.getByRole("button", { name: interfaceText[language].send })
+  ).toBeEnabled();
   await box.press("Enter");
 }
 
@@ -127,6 +149,23 @@ export async function openSheetCitation(page: Page, language: Language) {
   await ask(page, language, questions.sheet);
   await sheetChip(page, language).click();
   await expect(page.getByRole("dialog").getByRole("table")).toBeVisible();
+}
+
+/** The panel that lists earlier conversations. */
+export function conversationList(page: Page, language: Language) {
+  return page.getByRole("dialog", {
+    name: interfaceText[language].conversationsTitle,
+  });
+}
+
+/** Opens the list of earlier conversations and waits for it to load. */
+export async function openConversationList(page: Page, language: Language) {
+  await page
+    .getByRole("button", { name: interfaceText[language].conversations })
+    .click();
+  await expect(
+    conversationList(page, language).getByRole("link").first()
+  ).toBeVisible();
 }
 
 /** The conversation: where questions and answers are shown. */
@@ -231,6 +270,31 @@ export const pages: PageUnderTest[] = [
         name: "an error",
         reach: async (page, language) => {
           await ask(page, language, questions.unavailable);
+          await expect(conversation(page).getByRole("alert")).toBeVisible();
+        },
+      },
+      {
+        name: "the list of earlier conversations",
+        reach: openConversationList,
+      },
+    ],
+  },
+  {
+    name: "conversation",
+    path: (language) => `/${language}/conversations/${threads.reopened}`,
+    loaded: () => questions.english,
+    needsSignIn: true,
+    states: [
+      {
+        name: "reopened, with an answer, a refusal and a sheet citation",
+        reach: async (page) => {
+          await expect(conversation(page).getByRole("note")).toBeVisible();
+        },
+      },
+      {
+        name: "not found",
+        reach: async (page, language) => {
+          await page.goto(`/${language}/conversations/${threads.unknown}`);
           await expect(conversation(page).getByRole("alert")).toBeVisible();
         },
       },

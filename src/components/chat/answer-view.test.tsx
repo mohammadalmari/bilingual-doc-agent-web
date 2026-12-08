@@ -36,6 +36,18 @@ const text: Dictionary["chat"] = {
   refusalTitle: "Not found in the documents",
   errorTitle: "This question could not be answered",
   failed: "The answer could not be loaded.",
+  conversations: {
+    open: "",
+    title: "",
+    close: "",
+    loading: "",
+    failed: "",
+    empty: "",
+    start: "",
+    opening: "",
+    notFound: "",
+    openFailed: "",
+  },
 };
 
 function show(answer: Answer) {

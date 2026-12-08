@@ -71,9 +71,11 @@ disabled, name it on that line and say why.
   [eslint.config.mjs](eslint.config.mjs).
 - **The API is called only from Route Handlers**:
   [src/app/api/questions/route.ts](src/app/api/questions/route.ts),
-  [src/app/api/documents/[id]/file/route.ts](src/app/api/documents/[id]/file/route.ts)
-  and
+  [src/app/api/documents/[id]/file/route.ts](src/app/api/documents/[id]/file/route.ts),
   [src/app/api/documents/[id]/sheets/[sheet]/rows/route.ts](src/app/api/documents/[id]/sheets/[sheet]/rows/route.ts),
+  [src/app/api/conversations/route.ts](src/app/api/conversations/route.ts)
+  and
+  [src/app/api/conversations/[threadId]/route.ts](src/app/api/conversations/[threadId]/route.ts),
   with the addresses from [src/lib/api.ts](src/lib/api.ts). A new call to the
   API is a Route Handler that checks the session and sends the API only what
   it needs, never the visitor's headers.

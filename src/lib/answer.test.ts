@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { type Answer, applyEvent, endStream, noAnswerYet } from "@/lib/answer";
+import {
+  type Answer,
+  applyEvent,
+  endStream,
+  noAnswerYet,
+  turnAnswer,
+} from "@/lib/answer";
 import type { AnswerEvent, Citation } from "@/lib/stream-contract";
 
 function citation(handle: string, page: number): Citation {
@@ -74,6 +80,7 @@ describe("applyEvent", () => {
           sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
           citations: [p1],
           usage: null,
+          thread_id: null,
         },
       }
     );
@@ -99,6 +106,7 @@ describe("applyEvent", () => {
         ],
         citations: [p1, p2],
         usage: null,
+        thread_id: null,
       },
     });
 
@@ -123,6 +131,7 @@ describe("applyEvent", () => {
         sentences: [{ text: "Leakage fell.", handles: ["P9"] }],
         citations: [p1],
         usage: null,
+        thread_id: null,
       },
     });
 
@@ -141,6 +150,7 @@ describe("applyEvent", () => {
         sentences: [],
         citations: [],
         usage: null,
+        thread_id: null,
       },
     });
 
@@ -162,6 +172,7 @@ describe("applyEvent", () => {
           sentences: [],
           citations: [],
           usage: null,
+          thread_id: null,
         },
       }
     );
@@ -196,6 +207,7 @@ describe("applyEvent", () => {
           sentences: [],
           citations: [],
           usage: null,
+          thread_id: null,
         },
       }),
     ],
@@ -209,6 +221,7 @@ describe("applyEvent", () => {
           sentences: [],
           citations: [],
           usage: null,
+          thread_id: null,
         },
       }),
     ],
@@ -232,5 +245,45 @@ describe("endStream", () => {
     });
 
     expect(endStream(finished)).toBe(finished);
+  });
+});
+
+describe("turnAnswer", () => {
+  it("shows a kept answer with each sentence's citations after it", () => {
+    const answer = turnAnswer({
+      question: "What about leakage?",
+      refusal: false,
+      answer: "Leakage fell. The network grew.",
+      sentences: [
+        { text: "Leakage fell.", handles: ["P1"] },
+        { text: "The network grew.", handles: ["P2"] },
+      ],
+      citations: [p1, p2],
+    });
+
+    expect(answer).toEqual({
+      phase: "final",
+      parts: [
+        { type: "text", text: "Leakage fell." },
+        { type: "citation", citation: p1 },
+        { type: "text", text: " The network grew." },
+        { type: "citation", citation: p2 },
+      ],
+    });
+  });
+
+  it("shows a kept refusal as a refusal, in its own words", () => {
+    const answer = turnAnswer({
+      question: "How many people live on Mars?",
+      refusal: true,
+      answer: "The documents do not contain an answer to this question.",
+      sentences: [],
+      citations: [],
+    });
+
+    expect(answer).toEqual({
+      phase: "refusal",
+      message: "The documents do not contain an answer to this question.",
+    });
   });
 });

@@ -24,6 +24,7 @@ const final = {
   sentences: [{ text: "Leakage fell.", handles: ["P1"] }],
   citations: [citation],
   usage: null,
+  thread_id: "0b7e2f4c-6a1d-4c39-9f0e-5d2a8c1b7e01",
 };
 
 describe("parseAnswerEvent", () => {
@@ -41,6 +42,7 @@ describe("parseAnswerEvent", () => {
         sentences: [],
         citations: [],
         usage: null,
+        thread_id: null,
       },
     ],
     ["error", { message: "Something went wrong." }],
@@ -49,6 +51,14 @@ describe("parseAnswerEvent", () => {
       event,
       data,
     });
+  });
+
+  it("reads a final with no thread id as kept in no conversation", () => {
+    const { thread_id: _kept, ...keptNowhere } = final;
+
+    expect(
+      parseAnswerEvent("final", JSON.stringify(keptNowhere))
+    ).toMatchObject({ data: { thread_id: null } });
   });
 
   it("reads a step it has no name for, so that it can still be shown", () => {
@@ -102,6 +112,16 @@ describe("parseAnswerEvent", () => {
       "a final whose sentence has no handles",
       "final",
       JSON.stringify({ ...final, sentences: [{ text: "Leakage fell." }] }),
+    ],
+    [
+      "a final whose thread id is not a UUID",
+      "final",
+      JSON.stringify({ ...final, thread_id: "../conversations" }),
+    ],
+    [
+      "a final whose thread id is not text",
+      "final",
+      JSON.stringify({ ...final, thread_id: 7 }),
     ],
     [
       "a final with a citation that is not one",

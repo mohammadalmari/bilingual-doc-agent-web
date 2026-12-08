@@ -60,14 +60,19 @@ The browser tests need a browser once: `npx playwright install chromium`.
 src/
   app/
     [lang]/          the pages, under their interface language (/en, /ar):
-                     the chat, and sign-in/
+                     the chat, conversations/[threadId]/ (an earlier
+                     conversation reopened), and sign-in/
     actions/         Server Actions: signing in and out
     api/questions/   the endpoint the browser asks; it forwards to the API
     api/documents/   a document's file, and a sheet's rows, for the citation
                      panel, from the API
+    api/conversations/
+                     the list of earlier conversations, and one with its
+                     turns, from the API
   components/
     chat/            the chat: the question box, an answer, a citation chip,
-                     the citation panel, its PDF viewer and its sheet table
+                     the citation panel, its PDF viewer and its sheet table,
+                     the list of earlier conversations
     language-switch.tsx
                      the link to the other interface language
     sign-in-form.tsx, sign-out-button.tsx
@@ -76,7 +81,8 @@ src/
   lib/               the stream contract and its parsing, the interface texts
                      and languages, number isolation, the API's address,
                      the demo login's settings and session, how a citation's
-                     title and page are named, documents' ids and addresses
+                     title and page are named, documents' ids and addresses,
+                     conversations and their parsing
   test/              setup for the unit tests
   instrumentation.ts stops a production server that lacks its settings
   proxy.ts           sends `/` to the browser's interface language, and a
@@ -91,20 +97,23 @@ A person types a question; the page posts it to this app's own
 back as it arrives. The answer is a stream of events; the page shows each one
 as it comes, then replaces all of it with the complete answer.
 
-- **The browser talks only to this app** (ADR 5). Three Route Handlers are
+- **The browser talks only to this app** (ADR 5). Five Route Handlers are
   the only code that calls the API, `src/app/api/questions/route.ts`,
   `src/app/api/documents/[id]/file/route.ts` and
   `src/app/api/documents/[id]/sheets/[sheet]/rows/route.ts` (see "Citations
-  and the panel"), and `src/lib/api.ts`, which reads
+  and the panel"), `src/app/api/conversations/route.ts` and
+  `src/app/api/conversations/[threadId]/route.ts` (see "Conversations"), and `src/lib/api.ts`, which reads
   `API_URL`, cannot be imported by a client component: it is marked
   `server-only`, so doing so fails the build. Rejected: calling the API from
   the browser, which would put its address in the page and need it open to
   every origin.
-- **The API is sent the question and nothing else.** No header or cookie of
-  the visitor's is passed on, and the request cannot be redirected to another
-  address. The body must be JSON and a question of 1 to 2000 characters, the
-  API's own limit (`src/lib/question.ts`), checked before anything is
-  forwarded.
+- **The API is sent the question, the thread id of the conversation it
+  continues, and nothing else.** No header or cookie of the visitor's is
+  passed on, and the request cannot be redirected to another address. The
+  body must be JSON, a question of 1 to 2000 characters, the API's own limit,
+  and a thread id that is a UUID or none (`src/lib/question.ts`), checked
+  before anything is forwarded. A thread id the API has no conversation for
+  is answered 404.
 - **The events are the API's stream contract**, defined in the API repo
   (`app/answering/events.py`, and "The stream contract" in its
   `docs/features/answering.md`). `src/lib/stream-contract.ts` mirrors it and
@@ -137,9 +146,6 @@ as it comes, then replaces all of it with the complete answer.
   arrived; in the final answer, after the sentence it belongs to.
 - **Everything from the API is rendered as text.** Nothing from a document or
   the model is turned into markup.
-
-Limits: one question is independent of the last, and the conversation is
-gone on reload.
 
 ## Citations and the panel
 
@@ -244,6 +250,65 @@ Arabic World Bank report tried needed neither. A link inside a PDF cannot be
 followed. A refusal that replaces an answer while one of its citations is
 open leaves the panel showing it until it is closed.
 
+## Conversations
+
+A person's first question starts a conversation, and each question after it
+is a follow-up in it ("and in 2022?"), which the API reads against the turns
+before. "Conversations" lists the earlier ones by their first question;
+choosing one reopens it with its answers, citation chips and refusals as
+they were. "New conversation" starts an empty one.
+
+- **The thread id comes in the `final` event**, and the page sends it with
+  every later question (`src/components/chat/chat.tsx`). The API keeps the
+  turns and reads them itself; the page sends no history. A question that
+  ends in an `error` starts no conversation, so the next one is new too.
+- **A conversation has its own address**, `/en/conversations/<thread id>`,
+  so reloading or coming back to it reopens it, and the language switch on
+  it opens the same conversation in the other language. A new conversation
+  takes its address with `history.replaceState` once its first answer is
+  kept: the chat is not reloaded, and the answer stays on the page. Rejected:
+  navigating to the new address, which would fetch the turns just shown and
+  flash a loading state after every first answer.
+- **A reopened conversation is fetched through this app**
+  (`/api/conversations/<thread id>`), checked against the shapes in
+  `src/lib/conversation.ts`, and shown with the same rendering as a live
+  `final` (`turnAnswer` in `src/lib/answer.ts`), so a refusal is a refusal
+  and each chip opens the panel. Only a UUID is ever put in the API's path.
+  An unknown thread id says the conversation was not found, and nothing can
+  be asked in it.
+- **The list is fetched each time it opens**, so a conversation started
+  since is in it (`src/components/chat/conversation-list.tsx`). It opens at
+  the start of the line, the side the citation panel does not use. A title is
+  shown in its own direction; the time of its latest answer in Western
+  digits in both languages, as every other number in the interface.
+- **Each visit to a chat page is a new chat.** With Cache Components, Next.js
+  keeps the last few pages hidden with their state and shows one again when
+  it is opened (Activity, the bundled `preserving-ui-state.md`). The chat is
+  keyed on `useRouter().bfcacheId`, which changes on a link or a push and not
+  on Back. The first version reset only the chat on the screen: "New
+  conversation" from a reopened conversation brought back the `/en` page as
+  it was left, answers and all. Back still shows a chat as it was left, and
+  does not fetch its turns again.
+- **A page left is hidden, and that aborts its answer.** Shown again by
+  Back, the answer says it failed and the question box works. The first
+  version kept waiting for the aborted answer, and Send stayed disabled
+  until a reload.
+- **The chat page follows its address.** A new conversation's address is
+  set on the chat page itself, so Back from "New conversation" changes the
+  address and not the page: the chat then reopens the conversation the
+  address names (`threadInPath` in `src/lib/conversation.ts`). The first
+  version showed an empty chat at the old conversation's address, and the
+  next question started a new one.
+- **Focus goes to the question box** of the chat that "New conversation" or
+  a chosen conversation opens; the button that had it is on the page left,
+  now hidden. A conversation opened in another tab (`onNavigate` on the
+  link) leaves this page as it is.
+
+Limits: the API lists the latest 50 conversations, with no next page; none
+can be deleted; and with one shared login, everyone who signs in sees every
+conversation. A report (`report` in `final`) is shown as its sentences, like
+any answer, until ticket 32.
+
 ## Language and direction
 
 Every page is under its interface language, `/en` or `/ar`, which sets the
@@ -261,8 +326,9 @@ switches to the other.
 - **The switch names each language in itself** (`English`, `العربية`;
   `src/components/language-switch.tsx`), so a person who cannot read the
   page's language can still find their own. It opens the chat at the other
-  language's address; the conversation does not follow, as it does not
-  survive a reload either.
+  language's address; on a reopened conversation, that conversation (see
+  "Conversations"). On the chat page, a conversation started there does not
+  follow: the switch was drawn before it had an address.
 
 - **Every interface text is in `src/lib/dictionaries.ts`, in both languages.**
   A text missing from one is a type error. A page reads its dictionary on the
@@ -323,9 +389,9 @@ in the chat's header ends the session.
   which would need a store for a demo with no accounts. The cost: a cookie
   copied before signing out still works until it expires.
 - **Two places check the session.** `src/proxy.ts` sends a visitor without
-  one to sign in, before any page; `/api/questions` checks it again and
-  answers 401, because that is where the API is reached and anyone can call it
-  without the page. A page that renders nothing secret relies on the proxy
+  one to sign in, before any page; each Route Handler under `/api/` checks it
+  again and answers 401, because that is where the API is reached and anyone
+  can call it without the page. A page that renders nothing secret relies on the proxy
   alone.
 - **The service credential goes with every forwarded question**, as
   `Authorization: Bearer <API_SERVICE_TOKEN>`, so the API can refuse anything
@@ -447,9 +513,14 @@ the browser never calls the API.
 - The stand-in refuses a request that carries a cookie, so a test fails if the
   app starts passing the visitor's on, and one without the service credential,
   so every chat test fails if the app stops sending it. It also refuses a
-  document id the manifest could not hold, a sheet name with a `/` in it and
-  rows that are not a range, so a test of an address typed by hand fails if
-  the app passes one on.
+  document id the manifest could not hold, a sheet name with a `/` in it,
+  rows that are not a range and a thread id that is not a UUID, so a test of
+  an address typed by hand fails if the app passes one on.
+- Its conversations are recorded in `e2e/mocks.ts` too. It answers a
+  follow-up only when it is sent with its conversation's thread id, and the
+  question that starts one only when it is sent with none, as the API refuses
+  an unknown thread id: a page that sends the wrong one shows an error
+  instead of the answer.
 - The app is started with the test settings in `e2e/settings.ts`. A setup step
   (`e2e/sign-in.setup.ts`) signs in once through the sign-in page and keeps the
   session for the other tests; a test that must start signed out says so with
